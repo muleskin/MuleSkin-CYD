@@ -68,8 +68,6 @@ const Device kDevices[] = {
       "A radio on WatchGuard Video's block: Motorola's police body cameras and in-car video. Not the firewall company of the same name." },
     { DetectionType::AXON, "DIGITAL ALLY", "DigitalAlly", nullptr,
       "A radio on Digital Ally's block: body cameras and in-car video for police, ambulance and security fleets." },
-    { DetectionType::AXON, "FLEET ROUTER", "Cradlepoint|AirLink", nullptr,
-      "A rugged in-vehicle router, the kind that gives a patrol car its own WiFi and links its cameras and laptop to the station. Buses, ambulances and utility trucks carry the same boxes, so it is a hint, graded low." },
 
     // ---- ALPR ---------------------------------------------------------------
     { DetectionType::ALPR, "MOTOROLA", "ALPR-Mtrla", nullptr,

@@ -14,7 +14,7 @@ static const char* const EXPLAIN_TEXT[] = {
     // FLOCK
     "Flock Safety makes automated license-plate-reader cameras, usually mounted on poles at neighborhood entrances. They log every plate that passes, suspect or not. Check the confidence: of the 32 hardware prefixes filed here exactly ONE is registered to Flock, and the rest are the Liteon, Silicon Labs and other radio modules they build on -- shared with plenty of other kit. A LOW reading here means a radio Flock might use, not a Flock camera.",
     // AXON
-    "Axon makes body cameras and TASERs for law enforcement. This picks up a body cam's own wireless signal, not necessarily an officer's exact location. The other body-camera makers are filed here too, and so are the rugged routers patrol cars carry (Cradlepoint, Sierra AirLink) -- graded LOW, because buses, ambulances and utility trucks carry the same boxes.",
+    "Axon makes body cameras and TASERs for law enforcement. This picks up a body cam's own wireless signal, not necessarily an officer's exact location. The other body-camera makers are filed here too.",
     // META
     "Camera glasses -- Ray-Ban Meta, Snap Spectacles and the like. They record video and photos, and the little LED that's supposed to warn you is easy to miss and easier to cover. Careful with this one: Meta puts the same Bluetooth ID on Quest headsets, so it can also just be a VR headset in a bag.",
     // SKIMMER

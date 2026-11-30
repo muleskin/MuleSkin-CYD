@@ -24,24 +24,13 @@ const OuiEntry kOuiTable[] = {
     {{0x00, 0x1D, 0x96}, "WatchGuard",   DetectionType::AXON,       Confidence::MED_CONF},
     {{0x00, 0x23, 0xBD}, "DigitalAlly",  DetectionType::AXON,       Confidence::MED_CONF},
 
-    // ---- In-vehicle routers (upstream SquachWatch v1.50.0) ----
-    // The two makers whose rugged routers sit in most North American patrol
-    // cars (Cradlepoint IBR/R-series, Sierra Wireless AirLink MG/MP/XR), on
-    // their own IEEE blocks. Left out of the downloadable rules in set 3
-    // because buses, shops and ambulances carry the same boxes -- still
-    // true, and why they are LOW with the maker as the label: a hit says "a
-    // fleet vehicle's router", not "police". At LOW they are logged and
-    // counted, and alert only where ALERT FILTER lets LOW through. Neither
-    // maker documents a default hotspot name for current models, so there
-    // is no SSID row.
-    {{0x00, 0x30, 0x44}, "Cradlepoint",  DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x00, 0xE0, 0x1C}, "Cradlepoint",  DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x00, 0xA0, 0xD5}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x28, 0xA3, 0x31}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x50, 0x13, 0x9D}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x64, 0xCE, 0x6E}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0x84, 0xDB, 0x2F}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
-    {{0xCC, 0x93, 0x4A}, "AirLink",      DetectionType::AXON,       Confidence::LOW_CONF},
+    // In-vehicle routers (Cradlepoint 00:30:44 / 00:E0:1C, Sierra Wireless
+    // AirLink 00:A0:D5 / 28:A3:31 / 50:13:9D / 64:CE:6E / 84:DB:2F /
+    // CC:93:4A) were AXON at LOW in v3.16.0 (upstream v1.50.0). Taken out in
+    // v3.17.0 with upstream v1.51.1 (its issue #167): in one user's log 40
+    // of 45 AXON rows were these routers -- buses, ambulances, shops -- and
+    // the screens and counts called them body cameras. If they come back it
+    // is under a type of their own, not this one.
 
     // ---- ShotSpotter / SoundThinking gunshot sensors ----
     // ShotSpotter, Inc.'s own block (IEEE MA-L). Filed with Raven, the other

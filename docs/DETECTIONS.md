@@ -769,7 +769,8 @@ Google's 114 are every Kindle, Fire TV, Pixel and Chromecast too. Amazon's
 - **In-vehicle routers** (`AXON`, Low): Cradlepoint `00:30:44` `00:E0:1C`,
   Sierra AirLink `00:A0:D5` `28:A3:31` `50:13:9D` `64:CE:6E` `84:DB:2F`
   `CC:93:4A`. Left out of the downloadable rules in set 3 because buses,
-  shops and ambulances carry the same boxes. That is still true, which is
-  why they are Low with the maker as the label: logged and counted, and an
-  alert only where ALERT FILTER lets Low through.
+  shops and ambulances carry the same boxes. **Taken out again in v3.17.0**
+  (upstream v1.51.1, its #167): one user's log had 40 of 45 AXON rows from
+  these routers, and Low was not enough -- the screens and counts still
+  called them body cameras.
 
