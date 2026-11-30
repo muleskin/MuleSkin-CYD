@@ -1,8 +1,8 @@
 {
   "name": "MuleSkin-CYD (2.8\" CYD)",
-  "version": "3.16.0",
-  "release_name": "Roll With It",
-  "whats_new": ["Smart speakers, dashcams, hidden cams", "AirPods are not AirTags any more", "The alert card shows the trail", "WiGLE upload, and a WARDRIVE page"],
+  "version": "3.17.0",
+  "release_name": "Bad Touch",
+  "whats_new": ["Fleet routers are not body cams", "HUMAN SENSING works on the 2.8in CYD", "SKIP clears a pile of alerts", "Flasher sets the clock after install"],
   "new_install_prompt_erase": true,
   "builds": [
     {
