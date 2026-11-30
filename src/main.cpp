@@ -737,6 +737,16 @@ uint8_t             screenRotation = 0;
 #else
 uint8_t             screenRotation = 1;
 #endif
+// The Tab5 and the 7in CrowPanel draw landscape only: their display shims
+// ignore setRotation(). A rotate there (ROTATION LOCK off, then the button)
+// turned the touch map but not the picture, so every tap landed somewhere
+// else, and the saved rotation kept it that way across power cycles. Those
+// boards always run at 0 -- landscape as wired, the frame TouchFit's
+// built-in map expects -- and have no rotate control (upstream v1.51.0,
+// v1.51.1). A board already stuck recovers on update.
+#if defined(TAB5) || defined(CROWPANEL7)
+#define SQW_FIXED_LANDSCAPE 1
+#endif
 // Timestamp of the last screen/rotation change — drives a brief CRT
 // tear/glitch overlay on the new frame so transitions have some punch
 // instead of just snapping straight to the next screen.
@@ -3563,7 +3573,9 @@ void setup() {
     // Which version lives in this slot, and whether this boot is a fresh
     // update on probation or the aftermath of one that was rolled back.
     OtaCore::boot();
-#if !defined(AWOK) && !defined(SQW_SMALL)   // the small M5 boards are landscape only
+#if defined(SQW_FIXED_LANDSCAPE)
+    screenRotation = 0;   // whatever was saved (see SQW_FIXED_LANDSCAPE)
+#elif !defined(AWOK) && !defined(SQW_SMALL)   // the small M5 boards are landscape only
     // AWOK has no rotate button and stays fixed at its one physical
     // orientation (see screenRotation's own comment above) -- only
     // boards that can actually rotate restore a saved orientation.
@@ -3586,7 +3598,7 @@ void setup() {
     // rows now, should a panel ever disagree.
     if (!Settings::colorChecked()) Settings::markColorChecked();
 #endif
-#if defined(AWOK)
+#if defined(AWOK) || defined(SQW_FIXED_LANDSCAPE)
     // No rotate button on this board (see the rotate handler in
     // loop(), not even compiled in on AWOK) -- hide the icon too so
     // there's nothing dead-looking left in the title bar.
@@ -5106,10 +5118,15 @@ void loop() {
                           (int)pick->rssi, pick->restored ? ", from before this boot" : "");
         }
     }
-#if defined(SQW_SMALL)
+#if defined(SQW_SMALL) || defined(SQW_FIXED_LANDSCAPE)
     g_consoleRotate = false;   // landscape only
 #endif
-    if (g_consoleRotate || (tp.valid && !Settings::rotationLocked() && !MuleSkin::isHeld() &&
+#if defined(SQW_FIXED_LANDSCAPE)
+    constexpr bool kCanRotate = false;   // not even with ROTATION LOCK off
+#else
+    constexpr bool kCanRotate = true;
+#endif
+    if (g_consoleRotate || (kCanRotate && tp.valid && !Settings::rotationLocked() && !MuleSkin::isHeld() &&
         (state == AppState::CLEAR || state == AppState::LOG ||
                       state == AppState::SETTINGS || state == AppState::OUTFIT ||
                       state == AppState::DETECTION_FILTER ||

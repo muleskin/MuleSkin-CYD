@@ -398,6 +398,10 @@ static uint8_t buildDisplayList(DisplayItem* out) {
              r == SettingsRow::REPLAY_INTRO || r == SettingsRow::SHOW_OFF)) continue;
         if (r == SettingsRow::PET && !MuleSkin::petUnlocked()) continue;
         if (r == SettingsRow::AURA && !MuleSkin::hasAura()) continue;
+#if defined(TAB5) || defined(CROWPANEL7)
+        // Landscape only (main.cpp's SQW_FIXED_LANDSCAPE): nothing to lock.
+        if (r == SettingsRow::ROTATION_LOCK) continue;
+#endif
         // Not a secret, just impossible: a board without a second app slot or
         // a Bluetooth server has nothing to update into.
         if ((r == SettingsRow::UPDATE_FIRMWARE || r == SettingsRow::UPDATE_CHECK || r == SettingsRow::UPDATE_CHANNEL || r == SettingsRow::AUTO_UPDATE) && !OtaCore::available()) continue;
