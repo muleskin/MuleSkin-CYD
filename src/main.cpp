@@ -350,6 +350,28 @@ static void drawCrashCard(TFT_eSPI& t) {
 #include "ui_sensing_cyd.h"
 #include "sense_cyd.h"
 #include "sense_motion.h"
+// A board with no PSRAM (the 2.8" CYD) cannot run HUMAN SENSING with the
+// Bluetooth stack up: about 9 KB is left in one piece, the spectrum buffer
+// fails and the join is refused (upstream v1.51.1, its #175). There the
+// screen runs on a boot without Bluetooth: opening it restarts into it
+// (Settings::sensing() brings the screen back), and leaving restarts with
+// Bluetooth on again. Never torn down live: a NimBLE re-init that fails for
+// want of heap aborts. SENSE ARM alone (no screen) does not restart.
+static bool senseNeedsNoBle() {
+#if defined(TAB5)
+    return false;
+#else
+    return !psramFound();
+#endif
+}
+static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for the screen
+[[noreturn]] static void senseRestart(const char* why) {
+    Serial.printf("[sense] restarting %s\n", why);
+    Serial.flush();
+    delay(200);
+    ESP.restart();
+    for (;;) {}
+}
 #endif
 #include "flood_bench.h"
 #include "ui_boot.h"
@@ -4099,6 +4121,12 @@ void setup() {
         Serial.printf("[boot] %s\n", g_bootRadioLine);
     }
 #endif
+#if defined(SENSE_CYD_APP)
+    if (Settings::sensing() && senseNeedsNoBle()) {
+        s_senseNoBleBoot = true;
+        DetectionEngine::skipBleThisBoot();
+    }
+#endif
     engine.init();
 #if defined(TAB5)
     tab5RadioUpdatePrompt();   // only when the C6 linked but has no sniff extension
@@ -4677,6 +4705,19 @@ void loop() {
         if (!onScreen && s_senseDark) senseWake();
         if (!onScreen) s_senseGlanceUntil = 0;
         serviceSenseGlance(now);
+        // A boot without Bluetooth that is not (or no longer) sensing -- one
+        // that came up locked, say: Bluetooth back after a minute.
+        if (s_senseNoBleBoot && !onScreen && !senseCydRunning() && millis() > 60000) {
+            Settings::setSensing(false);
+            senseRestart("with Bluetooth: not sensing");
+        }
+        // Opening the screen on a boot that has Bluetooth, on a board that
+        // needs it gone: remember the screen and restart without it.
+        if (onScreen && want && !senseCydRunning() && !s_senseNoBleBoot && senseNeedsNoBle() &&
+            DetectionEngine::bleUp()) {
+            Settings::setSensing(true);
+            senseRestart("without Bluetooth: HUMAN SENSING needs the heap");
+        }
         // ...and so does a push's own join, which ends by dropping the link
         // sensing would have just made.
         if (want && !senseCydRunning() && !s_timeSyncRadio && !OtaWifi::timeSyncBusy() &&
@@ -4713,6 +4754,8 @@ void loop() {
             if (Settings::sensing()) Settings::setSensing(false);
             senseCydStop();
             SenseStore::end();
+            // Bluetooth was never started this boot: the detector needs it back.
+            if (s_senseNoBleBoot) senseRestart("with Bluetooth");
             engine.stopUpdateRadio();
             Serial.println("[sense] detector back on");
         } else if (!want && state != AppState::SENSING && Settings::sensing()) {
