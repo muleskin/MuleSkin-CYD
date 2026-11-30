@@ -42,7 +42,11 @@ static const int      STICK_KEY1 = 11, STICK_KEY2 = 12;
 // a scripted tap (see stickPoll), at the cursor or at the screen's own way
 // back. `ch` is a character typed on the Cardputer's keyboard while a text
 // screen is up; `hot` a letter pressed anywhere else, for the hotkeys.
-struct SmallKeys { bool press, next, prev, home, back, select; char ch, hot; };
+// `dir` is set beside next/prev by a key that has a way to it (the T-Deck's
+// ball): 1 up, 2 down, 3 left, 4 right. The cursor then goes to the stop
+// that way on the screen (stickDirStop), not the next one in reading order:
+// up from MODE is the box above it, not LOG (upstream v1.51.1).
+struct SmallKeys { bool press, next, prev, home, back, select; char ch, hot; uint8_t dir; };
 #if SQW_DEVTOOLS
 // Dev builds only: keys typed on the serial console (KEY NEXT / PREV / HOME /
 // BACK / SELECT / PRESS [ms], TYPE text), so a screen can be reached without
@@ -201,8 +205,12 @@ static SmallKeys smallKeysRead() {
 // (up GPIO3, down 15, left 1, right 2: LilyGo's utilities.h), each toggling
 // as the ball rolls that way, and the ball itself a button on GPIO0 (BOOT,
 // LOW while pressed). Every edge is counted in an interrupt; a few edges the
-// same way make one step of the cursor: down and right to the next stop, up
-// and left to the one before. The press is the press at the cursor, held as
+// same way make one step of the cursor, to the stop that way on the screen
+// (SmallKeys::dir). Up/down and left/right are counted apart, and a step one
+// way throws away what the other had: a roll down that wobbles left on the
+// way is still a roll down (upstream's bench: one or two sideways edges in
+// every few were pulling a straight roll back a stop). The press is the
+// press at the cursor, held as
 // long as the ball is, so a long press is still one. With the cursor hidden,
 // the first roll or press only shows it. The keyboard's Backspace, off a
 // text screen, is BACK (tdeckKeysTick). Console: TBALL traces it, TBALL n
@@ -216,13 +224,16 @@ static void IRAM_ATTR tbIsrRight() { s_tbEdges[3]++; }
 volatile uint8_t g_ballEdgesPerStep = 4;   // TBALL n on the console
 volatile bool    g_ballTrace = false;      // TBALL: print the edges as they come
 static uint16_t s_tbSeen[4];
-static int16_t  s_tbAcc = 0;               // edges towards the next stop (+) or the last (-)
+static int16_t  s_tbAccV = 0, s_tbAccH = 0;   // edges down (+) / up (-), right (+) / left (-), not yet a step
 static uint32_t s_tbLastEdge = 0;
 static bool     s_tbPressRaw = false, s_tbPress = false, s_tbPressShowOnly = false;
 static uint32_t s_tbPressAt = 0;
 static bool     s_tbOk = false;
 static bool     s_tdeckBackKey = false;    // Backspace off a text screen
-static const uint32_t TB_ROLL_GAP_MS = 400;   // a pause this long starts a new roll
+// A pause this long starts a new roll. It was 400 ms, which threw a slow,
+// careful roll away a few edges at a time; a ball at rest counts no edges,
+// so the longer wait lets nothing stray in (upstream v1.51.1).
+static const uint32_t TB_ROLL_GAP_MS = 1000;
 static bool stickCursorShown(uint32_t now);
 static bool stickListBusy();
 static void tdeckBallBegin() {
@@ -255,12 +266,12 @@ static bool tdeckBallPending() {
     for (int i = 0; i < 4; i++) if (s_tbEdges[i] != s_tbSeen[i]) return true;
     const int step = g_ballEdgesPerStep ? g_ballEdgesPerStep : 1;
     return s_tdeckBackKey || s_tbPress || s_tbPressRaw || digitalRead(TB_PRESS) == LOW ||
-           s_tbAcc >= step || s_tbAcc <= -step;
+           abs(s_tbAccV) >= step || abs(s_tbAccH) >= step;
 }
 // Off the glass: nothing the ball did before the finger counts.
 static void tdeckBallForget() {
     for (int i = 0; i < 4; i++) s_tbSeen[i] = s_tbEdges[i];
-    s_tbAcc = 0;
+    s_tbAccV = s_tbAccH = 0;
 }
 static SmallKeys smallKeysRead() {
     SmallKeys k = {};
@@ -274,20 +285,30 @@ static SmallKeys smallKeysRead() {
         s_tbSeen[i] = e;
     }
     const int step = g_ballEdgesPerStep ? g_ballEdgesPerStep : 1;
-    const int fwd = d[1] + d[3], bwd = d[0] + d[2];
-    if (fwd || bwd) {
-        if (now - s_tbLastEdge > TB_ROLL_GAP_MS) s_tbAcc = 0;   // a new roll: the last one's leftovers don't count
+    if (d[0] || d[1] || d[2] || d[3]) {
+        if (now - s_tbLastEdge > TB_ROLL_GAP_MS) s_tbAccV = s_tbAccH = 0;   // a new roll: the last one's leftovers don't count
         s_tbLastEdge = now;
-        int acc = s_tbAcc + fwd - bwd;
         // A hard flick queues at most three steps, not a page of them.
-        if (acc > 3 * step) acc = 3 * step; else if (acc < -3 * step) acc = -3 * step;
-        s_tbAcc = (int16_t)acc;
-        if (g_ballTrace) Serial.printf("[ball] up %u down %u left %u right %u -> %d\n", d[0], d[1], d[2], d[3], acc);
+        const int cap = 3 * step;
+        s_tbAccV = (int16_t)constrain(s_tbAccV + (int)d[1] - (int)d[0], -cap, cap);
+        s_tbAccH = (int16_t)constrain(s_tbAccH + (int)d[3] - (int)d[2], -cap, cap);
+        if (g_ballTrace) Serial.printf("[ball] up %u down %u left %u right %u -> v %d h %d\n",
+                                       d[0], d[1], d[2], d[3], s_tbAccV, s_tbAccH);
     }
-    // One step a poll; the rest wait while a list step settles.
+    // One step a poll, along whichever way has gone further; the rest wait
+    // while a list step settles.
     if (!stickListBusy()) {
-        if (s_tbAcc >= step)       { k.next = true; s_tbAcc -= step; }
-        else if (s_tbAcc <= -step) { k.prev = true; s_tbAcc += step; }
+        const int av = abs(s_tbAccV), ah = abs(s_tbAccH);
+        if (av >= step && av >= ah) {
+            k.dir = s_tbAccV > 0 ? 2 : 1;
+            s_tbAccV += s_tbAccV > 0 ? -step : step;
+            s_tbAccH = 0;
+        } else if (ah >= step) {
+            k.dir = s_tbAccH > 0 ? 4 : 3;
+            s_tbAccH += s_tbAccH > 0 ? -step : step;
+            s_tbAccV = 0;
+        }
+        if (k.dir) { k.next = k.dir == 2 || k.dir == 4; k.prev = !k.next; }
     }
     const bool raw = digitalRead(TB_PRESS) == LOW;
     if (raw != s_tbPressRaw) { s_tbPressRaw = raw; s_tbPressAt = now; }
@@ -301,7 +322,7 @@ static SmallKeys smallKeysRead() {
     }
     // POCKET MODE: the press may be its own (held 2 s, or waking a dark
     // screen); then nothing else sees it, nor the ball rolled in the dark.
-    if (tdeckPocketBall(s_tbPress, s_tbPressAt, now)) { s_tbAcc = 0; return SmallKeys{}; }
+    if (tdeckPocketBall(s_tbPress, s_tbPressAt, now)) { s_tbAccV = s_tbAccH = 0; return SmallKeys{}; }
     k.press = s_tbPress && !s_tbPressShowOnly;
     return k;
 }
@@ -883,6 +904,31 @@ static bool stickBackPoint(StickPt& at) {
 #undef sweep
 }
 
+// The stop a key with a way to it lands on (SmallKeys::dir: 1 up, 2 down,
+// 3 left, 4 right): the nearest one that way, scored as the distance ahead
+// plus twice the distance off to the side, so the box straight above beats a
+// nearer one off to one side. Ones in a 60-degree-ish cone go first; only if
+// there are none does anything at all that way count, so no stop is left out
+// of reach. -1 when nothing is that way (the cursor stays put). (Upstream
+// v1.51.1.)
+static int stickDirStop(const StickPt* pts, uint8_t n, uint8_t from, uint8_t dir) {
+    if (from >= n || !dir) return -1;
+    const StickPt& c = pts[from];
+    int best = -1, bestWide = -1;
+    int32_t score = INT32_MAX, scoreWide = INT32_MAX;
+    for (uint8_t i = 0; i < n; i++) {
+        if (i == from) continue;
+        const int dx = pts[i].x - c.x, dy = pts[i].y - c.y;
+        const int ahead = dir == 1 ? -dy : dir == 2 ? dy : dir == 3 ? -dx : dx;
+        const int side  = abs(dir <= 2 ? dx : dy);
+        if (ahead < 8) continue;   // a row a few px off is not "that way"
+        const int32_t s = ahead + 2 * side;
+        if (side <= ahead * 2) { if (s < score) { score = s; best = i; } }
+        else if (s < scoreWide) { scoreWide = s; bestWide = i; }
+    }
+    return best >= 0 ? best : bestWide;
+}
+
 // ---- lists that scroll under the cursor -------------------------------------
 // The rows on screen are the stops. A step off the last row scrolls the list
 // one item and keeps the cursor on the bottom row; a step off the first row
@@ -895,6 +941,7 @@ static int      s_listPendId = -1;       // the edge row's id before the step
 static int16_t  s_listPendY = 0;         // ...and where it was
 static uint32_t s_listPendAt = 0;        // when the scroll was asked for
 static uint8_t  s_listPendTries = 0;
+static bool     s_listPendDir = false;   // asked for by a key with a way to it: see stickListSettle
 static const uint32_t LIST_SETTLE_MS = 150;   // several redraws: the hit tests read the last draw
 #if defined(SQW_TRACKBALL)
 static bool stickListBusy() { return s_listPend != 0; }
@@ -914,16 +961,21 @@ static bool stickListScroll(int delta) {
 }
 
 // Starts a list step if this press is one. False if it is an ordinary move.
-static bool stickListStep(bool down, const StickPt* pts, uint8_t n) {
+// `dir`: a key with a way to it (up or down). It still scrolls off the top
+// and bottom rows, but never jumps round the ends: from BACK, up is just the
+// row above it.
+static bool stickListStep(bool down, const StickPt* pts, uint8_t n, bool dir = false) {
     const uint8_t rows = s_stickRowsN;
     if (!stickIsList() || !rows || rows > n) return false;
     const uint8_t s = s_stickStop;
     int8_t pend = 0;
     if (down && s == rows - 1)      pend = 1;    // off the bottom row
     else if (!down && s == 0)       pend = -1;   // off the top row
+    else if (dir)                   return false;
     else if (down && s == n - 1)    pend = 2;    // past the last stop: to the top
     else if (!down && s == rows)    pend = -2;   // back from BACK: to the bottom
     if (!pend) return false;
+    s_listPendDir = dir;
     // The edge row as it is now: the hit tests follow the scroll at once,
     // so this has to be read before the list is moved.
     const StickPt& e = pts[pend > 0 ? rows - 1 : 0];
@@ -963,6 +1015,13 @@ static bool stickListSettle(StickPt* pts, uint8_t& n) {
             return false;
         }
         s_stickStop = edge;
+    } else if (s_listPendDir && rows) {
+        // Already at its end, and the key has a way: whatever is that way
+        // from the edge row (LOG's bar or BACK below; a button above), or
+        // stay on the row.
+        const uint8_t edge = down ? rows - 1 : 0;
+        const int to = stickDirStop(pts, n, edge, down ? 2 : 1);
+        s_stickStop = to >= 0 ? (uint8_t)to : edge;
     } else {
         // The list was already at its end: on to BACK, or round to it.
         s_stickStop = down ? (rows < n ? rows : 0) : (uint8_t)(n - 1);
@@ -1097,6 +1156,13 @@ static TouchPoint stickPoll() {
         // A hidden cursor (the main screen, or the T-Deck's anywhere) just
         // reappears. Everywhere else every press moves.
         if (!stickCursorShown(now)) {
+        } else if (keys.dir) {
+            // The way the ball went: the stop that way on the screen.
+            const bool vert = keys.dir <= 2;
+            if (!(vert && stickListStep(keys.dir == 2, pts, n, true))) {
+                const int to = stickDirStop(pts, n, s_stickStop, keys.dir);
+                if (to >= 0) s_stickStop = (uint8_t)to;
+            }
         } else if (!stickListStep(keys.next, pts, n)) {
             s_stickStop = (uint8_t)((s_stickStop + (keys.next ? 1 : n - 1)) % n);
         }
