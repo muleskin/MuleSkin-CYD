@@ -631,13 +631,20 @@ static void uiTerminalDraw(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng
         tmCounts(t, eng, c, T);
         const Detection* d = tmPicked(eng);
         // OPEN in its title bar: a tap anywhere on this window brings up the
-        // device's menu (WATCH / HUNT / INFO / IGNORE).
+        // device's card (HUNT, WATCH, INFO, IGNORE on it).
         TmRect dr = tmWindow(t, wd.x, wd.y, wd.w, wd.h, s_tmSelOn ? "DETAILS" : "LATEST", s_tmFocus == 3, !d,
                              d ? "OPEN" : nullptr, T.FG, T);
         s_tmWin[3] = wd;
         tmDetails(t, now, d, dr, T);
     }
     s_tmDrawn = true;
+}
+
+// Whether one of the windows is under this point, as drawn last.
+bool uiTerminalWindowAt(int x, int y) {
+    if (!s_tmDrawn || !Settings::boringMode()) return false;
+    for (int i = 0; i < 4; i++) if (s_tmWin[i].in(x, y)) return true;
+    return false;
 }
 
 // Touches that land on a window. Claims the whole gesture from a press inside

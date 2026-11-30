@@ -1876,6 +1876,9 @@ static uint8_t     s_queueN = 0;
 // catch: no timeout, WATCH where SNOOZE is, back to LOG when it closes, and
 // MuleSkin does not hear about it as a catch (he did when it was caught).
 static bool s_alertByHand = false;
+// ...and that hand was TERMINAL MODE's: the card closes back to the terminal,
+// not the LOG (upstream v1.51.0). enterAlert() for a catch clears it.
+static bool s_cardFromTerminal = false;
 // The card on screen came out of the pile (nextQueued), so it gets the
 // shorter ALERT_QUEUED_DISMISS_MS. Every enterAlert() clears it.
 static bool s_alertFromQueue = false;
@@ -1884,6 +1887,7 @@ static void enterAlert(const Detection& d) {
     const bool fresh = state != AppState::ALERT;   // a card from nothing, not the next in line
     state = AppState::ALERT;
     s_alertByHand = false;
+    s_cardFromTerminal = false;
     s_alertFromQueue = false;
     if (fresh) s_queueN = 0;
     s_snoozeStep = 0;
@@ -2006,7 +2010,10 @@ static void enterLog();   // below; a card opened from LOG goes back to it
 static void leaveAlert() {
     if (s_alertByHand) {
         s_alertByHand = false;
-        if (!nextQueued()) enterLog();
+        const bool toTerminal = s_cardFromTerminal;
+        if (nextQueued()) return;
+        if (toTerminal) enterClear();
+        else            enterLog();
         return;
     }
     muleskinCatch(lastAlertType, s_alertMac, lastAlertHits, lastAlertRssi, lastAlertConf);
@@ -2073,17 +2080,11 @@ static void openConfirmFor(const Detection* d) {
     s_confirmArmed   = false;
 }
 
-// Set when TERMINAL MODE opened the LOG's panel for one of its rows: once the
-// panel (or INFO after it) is closed, back to the terminal rather than the
-// LOG screen it was drawn over. enterLog() clears it. (Upstream v1.43.)
-static bool s_logFromTerminal = false;
-
 static void enterLog() {
     state = AppState::LOG;
     transitionStart = millis();
     s_confirmPending = false;
     s_infoPending    = false;
-    s_logFromTerminal = false;
     uiLogInit(*canvas);
 }
 
@@ -5190,6 +5191,11 @@ void loop() {
         // title bar's middle where the pill lives. The pill is only ever drawn
         // while a target is set, so this gives up nothing the rest of the time.
         !(state == AppState::CLEAR && uiClearWatchPillHit(tp.x, tp.y)) &&
+        // ...nor on TERMINAL MODE's windows, whose TIME heading sits inside
+        // that box (upstream v1.51.1): off the glyph itself (and a few px
+        // round it), a touch on a window is the window's.
+        !(state == AppState::CLEAR && Settings::boringMode() && uiTerminalWindowAt(tp.x, tp.y) &&
+          (tp.x >= Theme::TITLE_ICON_W + 4 || tp.y >= Theme::TITLE_ICON_BAND_H + 4)) &&
         (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
         lastTouch = now;
         if (state == AppState::STATUS_LIGHT) {
@@ -5563,17 +5569,16 @@ void loop() {
             // own. (Upstream v1.43.)
             if (boring && !uiZoneCardWanted() && uiTerminalTouch(tp.x, tp.y, tp.valid, touchJustDown, now)) {
                 lastTouch = now;
-                // The picked row (or LATEST) asked for the device's menu: the
-                // LOG screen's WATCH / HUNT / INFO / IGNORE panel, and back
-                // here when it closes (s_logFromTerminal).
+                // The picked row (or LATEST) asked for the device: its card,
+                // as holding a LOG row opens it, and back here when it
+                // closes (upstream v1.51.0).
                 uint8_t want[6];
                 if (uiTerminalTakeOpen(want)) {
                     for (uint8_t i = 0; i < engine.logCount(); i++) {
                         const Detection* d = engine.logAt(i);
                         if (!d || memcmp(d->mac, want, 6)) continue;
-                        enterLog();
-                        openConfirmFor(d);
-                        s_logFromTerminal = true;
+                        openCardFromLog(*d);
+                        s_cardFromTerminal = true;
                         break;
                     }
                 }
@@ -6109,14 +6114,6 @@ void loop() {
                           IgnoreList::contains(s_confirmMac));
                 Theme::drawToast(t, now);
             });
-
-            // Opened from TERMINAL MODE: once its panel (and INFO, if that
-            // came next) is closed, straight back to the terminal.
-            if (s_logFromTerminal && !s_confirmPending && !s_infoPending) {
-                s_logFromTerminal = false;
-                enterClear();
-                break;
-            }
 
             // Same "ignore the touch that opened this until it releases"
             // gate s_confirmArmed uses on the confirm panel, applied to

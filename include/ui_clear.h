@@ -65,8 +65,11 @@ bool uiClearHasBattery();   // a source is set: this board can show a battery
 // the windows on the home screen. (Upstream SquachWatch v1.43-v1.49.)
 // True while a gesture that started on a window is theirs.
 bool uiTerminalTouch(int x, int y, bool valid, bool justDown, uint32_t now);
-// The device the terminal asked to open (the LOG's WATCH/HUNT/INFO/IGNORE
-// panel), once.
+// Whether a TERMINAL MODE window is under (x, y): the gear's wide tap box
+// gives way to it everywhere but on the gear glyph itself.
+bool uiTerminalWindowAt(int x, int y);
+// The device the terminal asked to open (its card, as holding a LOG row
+// opens it), once.
 bool uiTerminalTakeOpen(uint8_t mac[6]);
 // The LOG's order without a tap (emulator shots): 0 TIME, 1 KIND, 2 DEVICE, 3 dBm;
 // dir 1 is the first tap's order, -1 the flipped one.
