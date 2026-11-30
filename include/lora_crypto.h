@@ -25,9 +25,19 @@ struct Aes128 {
     void decryptBlock(const uint8_t in[16], uint8_t out[16]) const;
 };
 
+// ---- AES-256 (encrypt only: CTR needs no more) ------------------------------
+// A Meshtastic channel whose key is 32 bytes -- the kind the apps make for a
+// new private channel -- runs the same CTR with AES-256 (upstream v1.51.0).
+struct Aes256 {
+    uint32_t rk[60];
+    void setKey(const uint8_t key[32]);
+    void encryptBlock(const uint8_t in[16], uint8_t out[16]) const;
+};
+
 // AES-CTR, standard: the 16-byte block counts up big-endian from the nonce.
 // Meshtastic's channel cipher is exactly this with its own nonce. In place.
 void ctr(const Aes128& k, const uint8_t nonce[16], uint8_t* buf, size_t len);
+void ctr(const Aes256& k, const uint8_t nonce[16], uint8_t* buf, size_t len);
 
 // AES-CMAC (RFC 4493), the LoRaWAN MIC's primitive.
 void cmac(const Aes128& k, const uint8_t* msg, size_t len, uint8_t mac[16]);

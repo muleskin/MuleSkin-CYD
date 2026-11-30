@@ -190,5 +190,19 @@ int main() {
         clearUserChannels();
     }
 
+    {   // A 32-byte channel key is AES-256-CTR with the same nonce (upstream v1.51.0).
+        // The vector is upstream's, from an independent implementation (Python
+        // cryptography): key 00..1f, from 3b1c9a2e, id 1a2b3c4d, Data{portnum=1, payload="hello"}.
+        static const uint8_t CT[] = { 0x42, 0xaf, 0x61, 0xfe, 0x95, 0x54, 0x89, 0x6e, 0x0c };
+        Channel c; memset(&c, 0, sizeof c);
+        for (uint8_t i = 0; i < 32; i++) c.key[i] = i;
+        c.keyLen = 32; strcpy(c.name, "Fam256"); c.enabled = true;
+        Header h; memset(&h, 0, sizeof h); h.from = 0x3b1c9a2e; h.id = 0x1a2b3c4d;
+        uint8_t buf[sizeof CT]; memcpy(buf, CT, sizeof CT);
+        decrypt(h, c, buf, sizeof buf);
+        ck("AES-256 channel opens to the known plaintext", memcmp(buf, TEXT_DATA, sizeof TEXT_DATA) == 0);
+        ck("its hash covers all 32 key bytes", channelHash("Fam256", c.key, 32) == 0x7b);
+    }
+
     return report();
 }

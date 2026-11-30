@@ -90,6 +90,11 @@ static const Profile PROFILES_US[] = {
     { "MT ShortSlow",   920625000, 2500,  8, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
     { "MT LongSlow",    905312500, 1250, 12, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
     { "MT LongMod",     912812500, 1250, 11, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    // The Turbo presets (upstream v1.51.0, PR #156 by Bandicoot), 500 kHz wide,
+    // each on the slot Meshtastic's name hash gives it.
+    { "MT ShortTurbo",  926750000, 5000,  7, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT MediumTurbo", 925250000, 5000,  9, 5, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
+    { "MT LongTurbo",   908750000, 5000, 11, 8, 0x2B, 16, PF_CRC,          0, Proto::MESHTASTIC, PG_MESH_US },
 
     // ---- LoRaWAN US915, sub-band 2 ---------------------------------------------
     { "WAN 903.9 SF7",  903900000, 1250,  7, 5, 0x34,  8, PF_CRC,          0, Proto::LORAWAN,    PG_LORAWAN },

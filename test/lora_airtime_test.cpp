@@ -160,5 +160,28 @@ int main() {
         ck("the table still fits the 64-bit survey mask", profileCount() <= 64);
     }
 
+    suite("US 915: every Meshtastic row is on its preset's own slot");
+    {
+        // Meshtastic's US region is 902-928 MHz with no spacing or padding;
+        // the slot is the preset name's djb2 hash. Upstream's Turbo rows first
+        // came in 9 and 25 kHz off it, which this would have caught.
+        setRegion(REGION_US);
+        uint8_t checked = 0;
+        for (uint8_t i = 0; i < profileCount(); i++) {
+            const Profile& p = profile(i);
+            // The 433 ham rows are not on the 915 slot plan.
+            if (p.hint != Proto::MESHTASTIC || strncmp(p.name, "MT ", 3) != 0 || p.freqHz < 902000000u) continue;
+            // LongMod's row is the slot of its long name, LongModerate.
+            const char* slotName = strcmp(p.name, "MT LongMod") == 0 ? "LongModerate" : p.name + 3;
+            const uint32_t want = meshtasticSlotHz(902000000u, 928000000u, p.bwKhz10, 0, 0, slotName);
+            if (p.freqHz != want)
+                printf("  !! %-14s %lu Hz, its slot is %lu\n", p.name, (unsigned long)p.freqHz, (unsigned long)want);
+            ck(p.name, p.freqHz == want);
+            checked++;
+        }
+        ck("the three Turbo presets are in the table", checked >= 10);
+        setRegion(REGION_EU);
+    }
+
     return report();
 }

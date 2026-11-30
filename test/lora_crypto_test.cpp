@@ -16,6 +16,16 @@ static bool hexIs(const uint8_t* p, size_t n, const char* hex) {
 }
 
 int main() {
+    suite("AES-256 (FIPS-197 C.3)");
+    {
+        uint8_t key[32], pt[16], ct[16];
+        fromHex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", key, 32);
+        fromHex("00112233445566778899aabbccddeeff", pt, 16);
+        Aes256 a; a.setKey(key);
+        a.encryptBlock(pt, ct);
+        ck("encrypt", hexIs(ct, 16, "8ea2b7ca516745bfeafc49904b496089"));
+    }
+
     suite("AES-128 (FIPS-197 C.1)");
     {
         uint8_t key[16], pt[16], ct[16], back[16];

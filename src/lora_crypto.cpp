@@ -63,18 +63,19 @@ static inline void addRoundKey(uint8_t s[16], const uint32_t* k) {
     }
 }
 
-void Aes128::encryptBlock(const uint8_t in[16], uint8_t out[16]) const {
+// The cipher rounds for either key size: 10 for AES-128, 14 for AES-256.
+static void encryptRounds(const uint32_t* rk, int rounds, const uint8_t in[16], uint8_t out[16]) {
     uint8_t s[16];
     memcpy(s, in, 16);
     addRoundKey(s, rk);
-    for (int round = 1; round <= 10; round++) {
+    for (int round = 1; round <= rounds; round++) {
         for (int i = 0; i < 16; i++) s[i] = SBOX[s[i]];
         // ShiftRows: state is column-major, s[4*c + r]
         uint8_t t;
         t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
         t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
         t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
-        if (round != 10) {
+        if (round != rounds) {
             for (int c = 0; c < 4; c++) {
                 uint8_t* p = s + 4*c;
                 const uint8_t a0 = p[0], a1 = p[1], a2 = p[2], a3 = p[3];
@@ -89,6 +90,29 @@ void Aes128::encryptBlock(const uint8_t in[16], uint8_t out[16]) const {
     }
     memcpy(out, s, 16);
 }
+
+void Aes128::encryptBlock(const uint8_t in[16], uint8_t out[16]) const { encryptRounds(rk, 10, in, out); }
+
+void Aes256::setKey(const uint8_t key[32]) {
+    for (int i = 0; i < 8; i++)
+        rk[i] = ((uint32_t)key[4*i] << 24) | ((uint32_t)key[4*i+1] << 16) | ((uint32_t)key[4*i+2] << 8) | key[4*i+3];
+    uint32_t rcon = 0x01000000u;
+    for (int i = 8; i < 60; i++) {
+        uint32_t t = rk[i-1];
+        if ((i & 7) == 0) {          // RotWord, SubWord, Rcon
+            t = ((uint32_t)SBOX[(t >> 16) & 0xff] << 24) | ((uint32_t)SBOX[(t >> 8) & 0xff] << 16) |
+                ((uint32_t)SBOX[t & 0xff] << 8) | SBOX[(t >> 24) & 0xff];
+            t ^= rcon;
+            rcon = (uint32_t)xtime((uint8_t)(rcon >> 24)) << 24;
+        } else if ((i & 7) == 4) {   // AES-256's extra SubWord halfway along
+            t = ((uint32_t)SBOX[(t >> 24) & 0xff] << 24) | ((uint32_t)SBOX[(t >> 16) & 0xff] << 16) |
+                ((uint32_t)SBOX[(t >> 8) & 0xff] << 8) | SBOX[t & 0xff];
+        }
+        rk[i] = rk[i-8] ^ t;
+    }
+}
+
+void Aes256::encryptBlock(const uint8_t in[16], uint8_t out[16]) const { encryptRounds(rk, 14, in, out); }
 
 void Aes128::decryptBlock(const uint8_t in[16], uint8_t out[16]) const {
     uint8_t s[16];
@@ -116,7 +140,9 @@ void Aes128::decryptBlock(const uint8_t in[16], uint8_t out[16]) const {
     memcpy(out, s, 16);
 }
 
-void ctr(const Aes128& k, const uint8_t nonce[16], uint8_t* buf, size_t len) {
+// One CTR loop for both key sizes.
+template <typename Aes>
+static void ctrWith(const Aes& k, const uint8_t nonce[16], uint8_t* buf, size_t len) {
     uint8_t ctr[16], ks[16];
     memcpy(ctr, nonce, 16);
     for (size_t off = 0; off < len; off += 16) {
@@ -128,6 +154,9 @@ void ctr(const Aes128& k, const uint8_t nonce[16], uint8_t* buf, size_t len) {
         for (int i = 15; i >= 0 && ++ctr[i] == 0; i--) {}
     }
 }
+
+void ctr(const Aes128& k, const uint8_t nonce[16], uint8_t* buf, size_t len) { ctrWith(k, nonce, buf, len); }
+void ctr(const Aes256& k, const uint8_t nonce[16], uint8_t* buf, size_t len) { ctrWith(k, nonce, buf, len); }
 
 static void shiftLeft1(const uint8_t in[16], uint8_t out[16]) {
     uint8_t carry = 0;

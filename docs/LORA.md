@@ -336,7 +336,9 @@ presets are:
 | LongSlow | 12 | 125 | 4/8 |
 
 - **Not allowed in EU_868:** the Turbo presets (ShortTurbo, MediumTurbo,
-  LongTurbo, all at BW500).
+  LongTurbo, all at BW500). The US table listens on all three (v3.17.0, from
+  upstream v1.51.0): ShortTurbo SF7 on 926.750 MHz, MediumTurbo SF9 on
+  925.250, LongTurbo SF11 CR 4/8 on 908.750.
 - **New in 2.8:** NarrowFast and NarrowSlow (SF7/8 at BW62.5, CR 4/6) for
   EU_N_868 and the amateur 70 cm band, and LiteFast and LiteSlow for EU_866.
 
@@ -356,7 +358,8 @@ preset lands on **869.525 MHz**. The rest are:
 - LongSlow: 869.4625 MHz. LongMod: 869.5875 MHz.
 - EU_N_868 (NarrowSlow): 869.442 MHz.
 - EU_433: LongFast on 433.875 MHz.
-- US: LongFast on 906.875 MHz.
+- US: LongFast on 906.875 MHz. LongMod's 912.8125 is the slot of its long
+  name, LongModerate (`test/lora_airtime_test.cpp` checks every US row).
 
 All of these are **checked**.
 
@@ -390,7 +393,9 @@ ShortFast 0x70, MediumSlow 0x18, LongSlow 0x0F, LongMod 0x6E and NarrowSlow
 preset can be decrypted with the published key. In ham mode the PSK is
 stripped and the payload is plain protobuf.
 
-**Encryption.** Channel traffic is AES-CTR (AES-128 for 16-byte keys) with the
+**Encryption.** Channel traffic is AES-CTR (AES-128 for 16-byte keys, AES-256
+for 32-byte ones -- the kind the apps make for a new private channel, read
+since v3.17.0) with the
 nonce `id (u64 LE) ‖ from (u32 LE) ‖ 0`. There is no MAC, so a decryption is
 judged by whether the protobuf parses. PKI DMs (2.5+) use X25519 and AES-CCM
 and cannot be read by a third party. 2.8 adds XEdDSA signatures inside `Data`
