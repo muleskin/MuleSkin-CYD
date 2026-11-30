@@ -265,6 +265,17 @@ static uint8_t s_days = 0;
 void uiAlertSetDays(uint8_t days) { s_days = days; }
 static uint8_t s_queue = 0;
 void uiAlertSetQueue(uint8_t n) { s_queue = n; }
+// Where the SKIP +N chip was last drawn (upstream v1.51.1): w 0 = not drawn.
+// Recorded at draw time rather than worked out again, since the two layouts
+// put it in different places.
+static int s_skipX = 0, s_skipY = 0, s_skipW = 0, s_skipH = 0;
+static void markSkip(int x, int y, int w, int h) { s_skipX = x; s_skipY = y; s_skipW = w; s_skipH = h; }
+bool uiAlertHitSkip(int x, int y) {
+    if (!s_queue || !s_skipW) return false;
+    const int SLOP = 6;   // a small chip; the slop is what makes it a target
+    return x >= s_skipX - SLOP && x <= s_skipX + s_skipW + SLOP &&
+           y >= s_skipY - SLOP && y <= s_skipY + s_skipH + SLOP;
+}
 static bool s_byHand = false, s_watching = false;
 void uiAlertSetByHand(bool on)   { s_byHand = on; }
 void uiAlertSetWatching(bool on) { s_watching = on; }
@@ -402,6 +413,7 @@ void uiAlertInit(TFT_eSPI& t, const Detection& d) {
     s_followMin = 0;
     s_days = 0;
     s_queue = 0;
+    markSkip(0, 0, 0, 0);
     s_byHand = false;
     s_watching = false;
 #if defined(CYD_GPS)
@@ -717,13 +729,16 @@ static void drawTinyCard(TFT_eSPI& t, int w, int h) {
     }
     // HUNT / SNOOZE / INFO.
     static const char* const LABELS[3] = { "HUNT", "SNOOZE", "INFO" };
+    markSkip(0, 0, 0, 0);
     if (s_queue && !banner) {
         char q[12];
-        snprintf(q, sizeof q, "+%u MORE", (unsigned)s_queue);
+        snprintf(q, sizeof q, "SKIP +%u", (unsigned)s_queue);
         t.setTextSize(1);
         t.setTextColor(Theme::AMBER, Theme::BG);
-        t.setCursor(w - 8 - t.textWidth(q), py + 4);
+        const int qw = t.textWidth(q), qx = w - 8 - qw;
+        t.setCursor(qx, py + 4);
         t.print(q);
+        markSkip(qx - 2, py + 2, qw + 4, t.fontHeight() + 4);
     }
     for (int i = 0; i < 3; i++) {
         int bx, by, bw, bh;
@@ -1124,10 +1139,12 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
             t.drawCircle(gx, gy, gr, Theme::VAPOR_PINK);
         }
         // Catches waiting behind this card, in the box's top corner: any tap
-        // that closes the card brings the next one up.
+        // that closes the card brings the next one up, and a tap on this
+        // chip skips them all (they are in the LOG).
+        markSkip(0, 0, 0, 0);
         if (s_queue && gr > 8) {
             char q[12];
-            snprintf(q, sizeof q, "+%u MORE", (unsigned)s_queue);
+            snprintf(q, sizeof q, "SKIP +%u", (unsigned)s_queue);
             t.setTextSize(1);
             const int qw = t.textWidth(q);
             const int qx = gx + gr + 4 - qw - 3, qy = gy - gr - 4 + 3;
@@ -1135,6 +1152,7 @@ void uiAlertTick(TFT_eSPI& t, uint32_t now, const DetectionEngine& eng,
             t.setTextColor(Theme::AMBER, Theme::BG);
             t.setCursor(qx, qy);
             t.print(q);
+            markSkip(qx - 2, qy - 1, qw + 4, t.fontHeight() + 2);
         }
     }
 

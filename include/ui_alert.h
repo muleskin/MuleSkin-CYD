@@ -27,9 +27,11 @@ void uiAlertSetFollow(uint16_t minutes);
 // A tracker away from its owner seen on this many different days (the
 // regulars, regulars.h): "* NEAR YOU ON N DAYS *" in red. 0 = not one.
 void uiAlertSetDays(uint8_t days);
-// How many catches wait behind this card ("+N MORE", in the gauge's corner).
+// How many catches wait behind this card ("SKIP +N", in the gauge's corner).
 // 0 hides it. Any tap that closes the card brings the next one up.
 void uiAlertSetQueue(uint8_t n);
+// The SKIP +N chip, as last drawn: a tap there clears the whole pile.
+bool uiAlertHitSkip(int x, int y);
 // A card opened by hand -- holding a LOG row -- rather than by a catch: the
 // SNOOZE button is WATCH instead (pushed in while the device is watched),
 // since the LOG's panel, which had WATCH, is what this card replaces.

@@ -721,6 +721,9 @@ static const uint32_t TAP_MAX_MS = 500;
 // fallback still needs to actually clear itself in a reasonable time
 // if nobody's there to tap it.
 const uint32_t      ALERT_AUTO_DISMISS_MS = 10000;
+// A card that waited in the pile gets a shorter turn (upstream v1.51.1):
+// five cards in a row at 10 s each kept the screen for most of a minute.
+const uint32_t      ALERT_QUEUED_DISMISS_MS = 4000;
 // Longer than an alert's: this one is a reward, not a warning, and the
 // reveal animation alone eats the first second of it.
 const uint32_t      OUTFIT_UNLOCK_AUTO_MS = 12000;
@@ -1861,7 +1864,7 @@ static uint8_t  s_snoozeStep  = 0;
 static uint32_t s_snoozeTapAt = 0;
 
 // Catches that arrive while a card is up wait their turn behind it (the
-// "+N MORE" on the card), instead of being dropped (upstream SquachWatch
+// "SKIP +N" on the card), instead of being dropped (upstream SquachWatch
 // v1.50.0). The address and type, since the log row can be overwritten; and
 // the two banner flags alertMayInterrupt() worked out for it, since they are
 // about that catch and not whichever card is up when it gets its turn.
@@ -1873,11 +1876,15 @@ static uint8_t     s_queueN = 0;
 // catch: no timeout, WATCH where SNOOZE is, back to LOG when it closes, and
 // MuleSkin does not hear about it as a catch (he did when it was caught).
 static bool s_alertByHand = false;
+// The card on screen came out of the pile (nextQueued), so it gets the
+// shorter ALERT_QUEUED_DISMISS_MS. Every enterAlert() clears it.
+static bool s_alertFromQueue = false;
 
 static void enterAlert(const Detection& d) {
     const bool fresh = state != AppState::ALERT;   // a card from nothing, not the next in line
     state = AppState::ALERT;
     s_alertByHand = false;
+    s_alertFromQueue = false;
     if (fresh) s_queueN = 0;
     s_snoozeStep = 0;
 #if defined(TWATCH_S3)
@@ -1983,6 +1990,7 @@ static bool nextQueued() {
                 s_alertLastFree = q.lastFree;
                 s_alertSpam     = q.spam;
                 enterAlert(copy);
+                s_alertFromQueue = true;
                 return true;
             }
         }
@@ -5914,7 +5922,14 @@ void loop() {
             }
             if (tp.valid && (now - lastTouch) > TOUCH_DEBOUNCE_MS) {
                 lastTouch = now;
-                if (uiAlertHitMoreInfo(tp.x, tp.y, tft.width(), tft.height())) {
+                if (s_queueN && uiAlertHitSkip(tp.x, tp.y)) {
+                    // SKIP +N: this card and every one waiting behind it
+                    // (upstream v1.51.1). They are all in the LOG; MuleSkin
+                    // hears about this one the way any dismissal tells him.
+                    s_queueN = 0;
+                    Theme::showToast("SKIPPED", "The rest are in the LOG", Theme::CYAN);
+                    leaveAlert();
+                } else if (uiAlertHitMoreInfo(tp.x, tp.y, tft.width(), tft.height())) {
                     s_confirmType        = lastAlertType;
                     memcpy(s_confirmVendor, s_alertVendor, sizeof s_confirmVendor);
                     memcpy(s_confirmName,   s_alertName,   sizeof s_confirmName);
@@ -5994,7 +6009,8 @@ void loop() {
                 } else {
                     leaveAlert();
                 }
-            } else if ((now - alertStart) > ALERT_AUTO_DISMISS_MS && !s_snoozeStep && !s_alertByHand) {
+            } else if ((now - alertStart) > (s_alertFromQueue ? ALERT_QUEUED_DISMISS_MS : ALERT_AUTO_DISMISS_MS) &&
+                       !s_snoozeStep && !s_alertByHand) {
                 leaveAlert();     // a card opened from LOG stays until it is closed
             }
             break;
