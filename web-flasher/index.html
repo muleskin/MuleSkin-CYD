@@ -641,7 +641,7 @@
            <button id="wigleKeyBtn" class="identify-btn" style="margin-top:.5em">[ SEND KEY TO MY BOARD ]</button></div>
     </div>
     <p class="browser-note"><strong>Upload to WiGLE</strong> sends wardrive files straight from this page to your <a href="https://wigle.net/account" target="_blank" rel="noopener">WiGLE account</a>: the <code>wigle-*.csv</code> files a GPS build writes to its SD card. Nothing passes through this site; the name and token go only to wigle.net, and to your board over the cable. <strong>Send Key to My Board</strong> is for the T-Deck Plus and the Freenove S3 GPS builds, which then upload by themselves over your saved WiFi: SETTINGS &gt; WARDRIVE &gt; UPLOAD NOW, or AUTO UPLOAD while they sit at home. Needs firmware v3.16.0 or later.</p>
-    <p class="browser-note">After flashing, <strong>Set Time &amp; Zone</strong> tells the board this computer's clock and time zone over the same cable. The zone is kept for good; the clock lasts until the board is unplugged, and a saved WiFi network puts it back at every boot. A T-Watch has its clock set for it after installing, and keeps the time from then on, even through a flat battery.</p>
+    <p class="browser-note">After flashing, <strong>Set Time &amp; Zone</strong> tells the board this computer's clock and time zone over the same cable. The zone is kept for good; the clock lasts until the board is unplugged, and a saved WiFi network puts it back at every boot. Installing from this page does it for you once the board reaches its main screen, so keep the page open for a moment after it says done. A T-Watch keeps the time from then on, even through a flat battery.</p>
   </div>
 
   <div class="legend-section">
@@ -1028,21 +1028,39 @@
       clockBtn.textContent = '[ SET TIME & ZONE ] (needs a desktop browser)';
     } else {
       clockBtn.addEventListener('click', setBoardClock);
-      // After a T-Watch install, set its clock without being asked: the watch
-      // keeps the time in its battery-backed clock chip from then on. The
-      // install dialog is removed from the page when it closes, which is the
-      // one signal that the port is free again.
+      // After an install, set the board's clock and zone without being asked
+      // (upstream v1.51.0), so a board with no WiFi, GPS or clock chip still
+      // knows the date; a T-Watch keeps it in its clock chip from then on.
+      // Only after a finished install, not after Connect just to look: the
+      // dialog's state goes INSTALL (or ASK_ERASE) and then DASHBOARD. The
+      // dialog is removed from the page when it closes, which is the one
+      // signal that the port is free again; it carries the port it used.
       new MutationObserver(function (muts) {
         muts.forEach(function (m) {
+          m.addedNodes.forEach(function (n) {
+            if (!n.tagName || n.tagName.toLowerCase() !== 'ewt-install-dialog') return;
+            var installing = false;
+            new MutationObserver(function () {
+              var st = n.getAttribute('state');
+              if (st === 'INSTALL' || st === 'ASK_ERASE') installing = true;
+              if (st === 'DASHBOARD' && installing) { installing = false; n.muleskinInstalled = true; }
+            }).observe(n, { attributes: true, attributeFilter: ['state'] });
+          });
           m.removedNodes.forEach(function (n) {
             if (!n.tagName || n.tagName.toLowerCase() !== 'ewt-install-dialog') return;
+            if (!n.muleskinInstalled || clockBtn.disabled) return;
             var mf = (document.getElementById('installBtn') || { getAttribute: function () { return ''; } }).getAttribute('manifest') || '';
-            if (mf.indexOf('twatch') < 0 || clockBtn.disabled) return;
-            navigator.serial.getPorts().then(function (ports) {
-              var p = ports.filter(isNativeUsb)[0];
+            var watch = mf.indexOf('twatch') >= 0;
+            var go = function (p) {
               if (!p) return;
               clockResult.scrollIntoView({ block: 'center', behavior: 'smooth' });
-              setBoardClock(null, { port: p });
+              setBoardClock(null, { port: p, watch: watch });
+            };
+            if (n.port) { go(n.port); return; }
+            navigator.serial.getPorts().then(function (ports) {
+              // The install's port when there is only one to choose from; a
+              // watch is the one on the S3's own USB.
+              go(watch ? ports.filter(isNativeUsb)[0] : (ports.length === 1 ? ports[0] : null));
             });
           });
         });
@@ -1108,12 +1126,12 @@
     return info.usbVendorId === 0x303A;
   }
 
-  // auto: { port } -- the flasher's own call after a watch install. No port
-  // picker (the install already has permission), and instead of a fixed
-  // boot wait it waits for the watch's main loop: a fresh install starts
-  // with touch calibration and the colour check, and nothing reads the
-  // console until those are done, so a line sent early would be read late
-  // and set the clock minutes slow.
+  // auto: { port, watch } -- the flasher's own call after an install. No
+  // port picker (the install already has permission), and instead of a
+  // fixed boot wait it waits for the board's main loop (its [frame] line):
+  // a fresh install can start with touch targets, and on a watch the colour
+  // check, and nothing reads the console until those are done, so a line
+  // sent early would be read late and set the clock minutes slow.
   async function setBoardClock(ev, auto) {
     clockBtn.disabled = true;
     clockResult.className = 'identify-result';
@@ -1139,7 +1157,9 @@
         var seen = '', r0 = port.readable.getReader(), d0 = new TextDecoder(), w0 = Date.now(), up = false;
         while (Date.now() - w0 < 240000) {
           var left = Math.ceil((240000 - (Date.now() - w0)) / 1000);
-          clockResult.textContent = 'Setting the watch’s clock once it is on its main screen. Finish the touch targets and the colour check on the watch... (' + left + ' s)';
+          clockResult.textContent = auto.watch
+            ? 'Setting the watch’s clock once it is on its main screen. Finish the touch targets and the colour check on the watch... (' + left + ' s)'
+            : 'Setting the board’s clock and time zone once it is on its main screen. If it shows touch targets, tap them first. Keep this page open... (' + left + ' s)';
           var c0 = await Promise.race([r0.read(), new Promise(function (r) { setTimeout(function () { r({ done: false, value: null }); }, 1000); })]);
           if (c0.done) break;
           if (c0.value) seen += d0.decode(c0.value, { stream: true });
@@ -1147,7 +1167,7 @@
           if (seen.length > 20000) seen = seen.slice(-2000);
         }
         await r0.cancel(); r0.releaseLock();
-        if (!up) throw new Error('the watch never reached its main screen. Press Set Time & Zone once it does');
+        if (!up) throw new Error((auto.watch ? 'the watch' : 'the board') + ' never reached its main screen. Press Set Time & Zone once it does');
       } else {
         for (var sec = 9; sec > 0; sec--) {
           clockResult.textContent = 'Letting the board boot... ' + sec;
@@ -1156,7 +1176,10 @@
       }
       var epoch = Math.floor(Date.now() / 1000);
       // A blank line first: the first byte after an open can go missing.
-      var lines = '\nTIME ' + epoch + '\nZONE ' + z.zone + '\n';
+      // ZONE before TIME (upstream v1.51.1): the board's "[clock] set to"
+      // reply is in whatever zone it has at that moment, and on a fresh
+      // install that is UTC -- the page then showed the time hours off.
+      var lines = '\nZONE ' + z.zone + '\nTIME ' + epoch + '\n';
       writer = port.writable.getWriter();
       await writer.write(new TextEncoder().encode(lines));
       writer.releaseLock(); writer = null;
