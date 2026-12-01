@@ -19,10 +19,11 @@
 #include <stdint.h>
 
 // The boards with the extra sensing screens (SCOPE, SNEAK, VITALS, all three
-// EXPERIMENTAL): the S3s with PSRAM and a screen big enough, 480x320 or 320x240. Everywhere else
+// EXPERIMENTAL): the S3s with PSRAM and a screen big enough, 480x320 or 320x240,
+// and the Tab5 (640x360) when a Monster C5 senses for it. Everywhere else
 // HUMAN SENSING is the one screen, exactly as it was. SENSE_RICH_SIM is the
 // emulator's render tool.
-#if defined(SENSE_CYD_APP) && (defined(TDECK_PLUS) || defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(SENSE_RICH_SIM))
+#if defined(SENSE_CYD_APP) && (defined(TDECK_PLUS) || defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TAB5) || defined(SENSE_RICH_SIM))
 #define SENSE_RICH 1
 #else
 #define SENSE_RICH 0
@@ -38,11 +39,11 @@
 
 // What the radio is doing.
 #define SENSE_MODE_OFF       0
-#define SENSE_MODE_PARK      1   // upstream's Tab5 only (listening on one channel); unused here
+#define SENSE_MODE_PARK      1   // the Tab5's Monster C5: listening on the loudest channel it hears
 #define SENSE_MODE_STA       2   // joined, pinging the router
 #define SENSE_MODE_JOINING   3
 
-// Readings flowing: joined and pinging (PARK is upstream's Tab5).
+// Readings flowing: joined and pinging, or (the Tab5's Monster C5) listening.
 inline bool senseModeLive(uint8_t m) { return m == SENSE_MODE_STA || m == SENSE_MODE_PARK; }
 #define SENSE_LINE_HZ        10  // status updates a second
 
@@ -60,6 +61,7 @@ struct SenseReport {
   int8_t   rssi;      // dBm
   uint32_t drop;      // readings lost to a full queue since the start
   bool     presence;  // MOTION now, or within the hold time (15 s)
+  uint8_t  band;      // 2 or 5 (GHz); 0 when the radio does not say (the board's own: 2.4)
 };
 
 void        senseCydStart(const char* ssid, const char* pass);   // ssid "" = none saved
@@ -79,6 +81,22 @@ uint8_t     senseCydMode();                 // SENSE_MODE_*
 // SENSE SLEEP / SENSE WAKE: 6 / 7, the SLEEP button and the tap that wakes it.
 // main.cpp acts and clears it.
 extern volatile uint8_t g_senseConsole;
+
+#if defined(TAB5)
+// The Tab5 (src/sense_cyd/sense_tab5.cpp; upstream v1.50.0's Monster C5
+// part). Its P4 has no radio and this build leaves its C6 to the detector,
+// so HUMAN SENSING runs on an M5MonsterC5 on the M5-Bus (UART1, TX 37 /
+// RX 38) running the sensing radio's firmware, or not at all.
+// Which radio is sensing, for the screen: "MONSTER C5", "FINDING RADIO"
+// while it looks, "NO RADIO" when nothing answered.
+const char* senseCydRadio();
+// The Monster C5's own line about itself ($I: firmware, MAC, ...), "" for none.
+const char* senseCydRadioInfo();
+// From the loop, whatever screen is up: a few seconds after boot it listens
+// on the M5-Bus once for a Monster C5, and says so if one answers.
+void senseTab5Probe(uint32_t now);
+bool senseTab5MonsterSeen();
+#endif
 
 // SPECTRUM.EXE: rows of 32 bins (0-2.42 Hz), 0-255 over the room's recent level,
 // row 0 the newest, three a second; the peak bin standing 8 dB clear, or -1.

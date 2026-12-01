@@ -46,15 +46,18 @@ env.Append(BUILD_FLAGS=["-fno-exceptions"])
 # HUMAN SENSING (SETTINGS > HUMAN SENSING, src/sense_cyd/; upstream SquachWatch
 # v1.42-v1.49) in every build for an ESP32 or an ESP32-S3. Not the ESP32-C5
 # boards (their radio's channel-state calls differ: a port of its own, which
-# upstream has not made either), not the Tab5 (an ESP32-P4 with no radio of
-# its own: upstream senses through its C6 with an engine of its own,
-# sense_tab5.cpp, not brought over), and not the CrowPanel bench builds that
-# have no app. It costs ~33 KB of flash and ~0.3 KB of fixed RAM; its ~8.5 KB of
+# upstream has not made either), and not the CrowPanel bench builds that
+# have no app. The Tab5 (an ESP32-P4, no radio of its own) gets it too, with
+# an engine of its own (src/sense_cyd/sense_tab5.cpp): a Monster C5 on its
+# M5-Bus senses, as upstream v1.50.0 has it. Upstream's sensing through the
+# Tab5's own C6 is not brought over, so no Monster, no sensing. Not its two
+# bench builds. It costs ~33 KB of flash and ~0.3 KB of fixed RAM; its ~8.5 KB of
 # buffers come from the heap only while the screen is open and go back when
 # it closes (upstream v1.44: v1.42 had them fixed, and CYDs short of heap
 # went deaf), so a board that never opens it scans with the heap it had.
 _SENSE_SKIP = ("crowpanel7-paneltest", "crowpanel7-probe", "crowpanel7-touchtrace", "crowpanel7-native")
-if env.BoardConfig().get("build.mcu", "") in ("esp32", "esp32s3") and env["PIOENV"] not in _SENSE_SKIP:
+if (env.BoardConfig().get("build.mcu", "") in ("esp32", "esp32s3") and env["PIOENV"] not in _SENSE_SKIP) \
+        or env["PIOENV"] == "tab5":
     env.Append(BUILD_FLAGS=["-DSENSE_CYD_APP=1"])
 
 

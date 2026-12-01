@@ -103,7 +103,11 @@ static const SettingsRow ALL_ROWS[] = {
     // (the detector paused while HUMAN SENSING is up; upstream SquachWatch v1.42).
     SettingsRow::SENSING,
     // ...and the same without its screen: the room watched, detector paused.
+    // Not on the Tab5: it senses on a Monster C5 that may not be plugged in,
+    // and an armed board with none would pause the detector for nothing.
+#if !defined(TAB5)
     SettingsRow::SENSE_ARM,
+#endif
 #endif
     // APPEARANCE opens the display page -- see APPEARANCE_ROWS. It sat at the
     // very top of this list, which put it under the first thumb that opened

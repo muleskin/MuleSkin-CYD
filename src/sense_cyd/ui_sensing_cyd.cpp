@@ -20,11 +20,13 @@
 // Ported from upstream SquachWatch v1.42-v1.49. Upstream's mascot reacts in
 // the banner (and on SCOPE, SNEAK and VITALS); MuleSkin's mascot is compiled
 // out (MuleSkin::MASCOT_SHOWN), so the banner's line has the room instead.
-// Upstream's Tab5 screens (ui_sensing_tab5.cpp) are not carried here.
+// Upstream's Tab5 screens (ui_sensing_tab5.cpp) are not carried here: the
+// Tab5 (640x360) draws these, with its Monster C5's badge on every page.
 #if defined(SENSE_CYD_APP)
 #include "ui_sensing_cyd.h"
 #include "sense_store.h"
 #include "sense_cyd.h"
+#include "sense_monster.h"
 #include "settings.h"
 #include "theme.h"
 #if SENSE_RICH
@@ -145,6 +147,21 @@ Word stateWord(uint32_t now) {
     Word r; r.sub[0] = 0;
     const SenseReport& s = SenseStore::last();
     const char* net = senseCydNetwork();
+#if defined(TAB5)
+    // The Tab5 senses on a Monster C5 on its M5-Bus, or not at all
+    // (sense_tab5.cpp): no network to add, a radio to find.
+    {
+        const char* radio = senseCydRadio();
+        if (!strcmp(radio, "FINDING RADIO")) {
+            r.w = "FINDING RADIO"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "looking for a Monster C5");
+            return r;
+        }
+        if (!strcmp(radio, "NO RADIO")) {
+            r.w = "NO RADIO"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "plug a Monster C5 into the M5-Bus");
+            return r;
+        }
+    }
+#endif
     if (!net[0]) { r.w = "ADD WIFI"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "tap here to save a network"); }
     else if (!SenseStore::heard()) { r.w = "STARTING"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "waking the radio"); }
     else if (!SenseStore::fresh(now)) { r.w = "RADIO LOST"; r.c = Theme::AMBER; snprintf(r.sub, sizeof r.sub, "nothing for %lu s", (unsigned long)((now - SenseStore::lastAt()) / 1000)); }
@@ -276,6 +293,47 @@ void backdrop(TFT_eSPI& t, uint32_t now) {
     }
 }
 
+#if defined(TAB5)
+// Which radio is sensing, top right on every page, left of the padlock's
+// corner (upstream v1.50.0's MONSTER C5 / TAB5 C6 badge, in MuleSkin's
+// colours). The Monster C5 filled in pink with its firmware (pulsing for
+// three seconds when it is new), FINDING RADIO and NO RADIO outlined amber.
+// Upstream's RADIO tab is not here, so the badge carries the firmware.
+void radioBadgeText(char* out, size_t n) {
+    const char* r = senseCydRadio();
+    const char* inf = senseCydRadioInfo();
+    if (!strcmp(r, "MONSTER C5") && inf[0]) {
+        char fw[9];   // eight characters, so the badge stays clear of the page dots
+        SenseMonster::firmwareOf(inf, fw, sizeof fw);
+        snprintf(out, n, "MONSTER C5 FW %s", fw);
+    } else {
+        snprintf(out, n, "%s", r);
+    }
+}
+int radioBadgeX(TFT_eSPI& t) {
+    char b[48];
+    radioBadgeText(b, sizeof b);
+    return b[0] ? t.width() - 34 - ((int)strlen(b) * 6 + 10) : t.width() - 26;
+}
+void radioBadge(TFT_eSPI& t, uint32_t now) {
+    char b[48];
+    radioBadgeText(b, sizeof b);
+    if (!b[0]) return;
+    const int w = (int)strlen(b) * 6 + 10, x = radioBadgeX(t), y = 2, h = 14;
+    static uint32_t monAt = 0;
+    if (!strcmp(senseCydRadio(), "MONSTER C5")) {
+        if (!monAt) monAt = now ? now : 1;
+        const bool pulse = now - monAt < 3000 && ((now - monAt) / 250) % 2;
+        t.fillRoundRect(x, y, w, h, 3, pulse ? Theme::WHITE : Theme::VAPOR_PINK);
+        textT(t, x + 5, y + 4, b, Theme::BG, 1);
+    } else {
+        monAt = 0;
+        t.drawRoundRect(x, y, w, h, 3, Theme::AMBER);
+        textT(t, x + 5, y + 4, b, Theme::AMBER, 1);
+    }
+}
+#endif
+
 void statusLine(TFT_eSPI& t, uint32_t now) {
     const SenseReport& s = SenseStore::last();
     const bool fresh = SenseStore::fresh(now) && senseModeLive(s.mode);
@@ -297,10 +355,17 @@ void statusLine(TFT_eSPI& t, uint32_t now) {
         const int W = t.width();
         // With the tag it has to clear the page dots, not just the dBm.
         const int lim = cx == 84 ? W - 52 : (192 + (W - 74)) / 2 - 15 - 8;
-        snprintf(b, sizeof b, "2.4 GHz ch %u  %u/s", (unsigned)s.chan, (unsigned)s.rate);
+        // The band the radio says (the Tab5's Monster C5 hears 5 GHz too);
+        // the board's own radio does not say, and is 2.4.
+        snprintf(b, sizeof b, "%s GHz ch %u  %u/s", SenseMonster::ghz(s.band), (unsigned)s.chan, (unsigned)s.rate);
         if (cx + (int)strlen(b) * 6 > lim) snprintf(b, sizeof b, "ch %u %u/s", (unsigned)s.chan, (unsigned)s.rate);
         if (cx + (int)strlen(b) * 6 <= lim || cx == 84) textT(t, cx, 6, b, Theme::CYAN, 1);
-        if (s.rssi > -127) { snprintf(b, sizeof b, "%d dBm", (int)s.rssi); textT(t, W - 32, 6, b, Theme::VAPOR_PURPLE, 1, 2); }
+#if defined(TAB5)
+        const int dbmRight = radioBadgeX(t) - 6;   // left of the radio's badge
+#else
+        const int dbmRight = W - 32;
+#endif
+        if (s.rssi > -127) { snprintf(b, sizeof b, "%d dBm", (int)s.rssi); textT(t, dbmRight, 6, b, Theme::VAPOR_PURPLE, 1, 2); }
     }
 }
 
@@ -595,6 +660,9 @@ void uiSensingTick(TFT_eSPI& t, uint32_t now, bool advance) {
         Theme::drawTitleBar(t, ">> HUMAN SENSING <<");
         statusLine(t, now);
         pageDots(t);
+#if defined(TAB5)
+        radioBadge(t, now);
+#endif
         buttons(t);
         return;
     }
@@ -608,6 +676,9 @@ void uiSensingTick(TFT_eSPI& t, uint32_t now, bool advance) {
     statusLine(t, now);
 #if SENSE_RICH
     pageDots(t);
+#endif
+#if defined(TAB5)
+    radioBadge(t, now);
 #endif
     buttons(t);
 }

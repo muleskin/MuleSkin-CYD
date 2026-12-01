@@ -4926,7 +4926,13 @@ void loop() {
         // while a screen that needs the radio itself is up (SenseMotion::
         // armYields), which gets it and hands it back after.
         const bool onScreen = state == AppState::SENSING;
+#if defined(TAB5)
+        // No SENSE ARM on the Tab5 (its row is hidden): its sensing radio is
+        // a Monster C5 that may not be there, and the detector would pause.
+        const bool armed = false;
+#else
         const bool armed = !onScreen && OtaWifi::savedCount() && !SenseMotion::armYields(state) && senseArmed();
+#endif
         const bool want = (onScreen || armed) && millis() > 8000;
         uiClearSetSenseArmed(armed && senseCydRunning());
         // The screen was left while SLEEP had it dark, and sensing runs on
@@ -4993,6 +4999,11 @@ void loop() {
         // Left the screen with SENSE ARM keeping it running: no longer a
         // board to boot back into the screen.
         if (!onScreen && Settings::sensing()) Settings::setSensing(false);
+#if defined(TAB5)
+        // A Monster C5 on the M5-Bus: looked for once after boot, whatever
+        // screen is up (sense_tab5.cpp). Upstream v1.50.0.
+        senseTab5Probe(now);
+#endif
         senseCydTick();
         SenseStore::tick(now);
         if (senseCydRunning()) serviceMotion(now);
