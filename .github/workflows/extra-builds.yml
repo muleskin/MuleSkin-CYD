@@ -42,6 +42,8 @@ jobs:
           - { env: crowpanel7-probe,       pf: esp32 }
           - { env: crowpanel7-touchtrace,  pf: esp32 }
           - { env: waveshare-c5-28,        pf: c5 }
+          - { env: ws-c5-35,               pf: c5 }
+          - { env: ws-c5-35-gps,           pf: c5 }
           - { env: tab5,                   pf: c5 }
           - { env: tab5-paneltest,         pf: c5 }
           - { env: tab5-radiotest,         pf: c5 }

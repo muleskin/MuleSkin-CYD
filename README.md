@@ -654,6 +654,15 @@ Not on the flasher until they have been run on a board here
   updates, WIFI TIME or PUSH ALERTS on it yet, and no HUMAN SENSING. Never
   run on a board here. See docs/TAB5.md.
 
+### Boards brought over from upstream SquachWatch (v1.51), build-it-yourself
+
+Run on a board upstream, never here, so not on the flasher:
+
+- `ws-c5-35` and `ws-c5-35-gps` -- the Waveshare ESP32-C5-Touch-LCD-3.5 (PR
+  #83 by slickrick773): the 2.8"'s helper chip with a 480x320 ST7796, FT6336
+  touch and an AXP2101 battery reading; the `-gps` build reads an LC76G on
+  the header's I2C. See docs/WAVESHARE-C5-35.md.
+
 ### TERMINAL MODE, brought over from upstream SquachWatch (v1.43-v1.49)
 
 <p align="center">

@@ -3,10 +3,18 @@
 #include <Arduino.h>
 #include <Wire.h>
 
+#if defined(WS_C5_35)
+// The 3.5": the bus runs over the panel's flex, at 100 kHz as upstream brought
+// it up (the FT6336's reads are fragile on it; see ws_c5_touch.cpp).
+#define PIN_I2C_SDA    27
+#define PIN_I2C_SCL    26
+#define I2C_HZ         100000
+#else
 #define PIN_I2C_SDA    0
 #define PIN_I2C_SCL    1
 #define PIN_TOUCH_INT  5
 #define I2C_HZ         400000
+#endif
 
 // ---- The CH32V003 helper ----
 #define EXIO_ADDR      0x24
@@ -15,7 +23,8 @@
 #define EXIO_REG_PWM   0x05   // the backlight, 0..255
 #define EXIO_TP_RST    0      // touch reset, active low
 #define EXIO_LCD_RST   1      // panel reset, active low
-#define EXIO_PA_CTRL   3      // speaker amplifier enable, high = on
+#define EXIO_PA_CTRL   3      // 2.8": speaker amplifier enable, high = on
+#define EXIO_POWER     5      // 3.5": the panel's power rail, high = on
 
 // ---- The CST3530 ----
 #define CST_ADDR          0x58
@@ -40,6 +49,38 @@ static bool setPin(uint8_t pin, bool high) {
     return writeReg(EXIO_REG_OUT, s_out);
 }
 
+#if defined(WS_C5_35)
+// The 3.5"'s order, from upstream (PR #83, brought up on the board): the
+// three lines made outputs, then the rail brought up TOGETHER with both
+// resets released -- resetting the touch chip while its rail is off leaves
+// the FT6336 deaf -- and only then each reset pulsed with the rail up.
+bool begin() {
+    Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, I2C_HZ);
+    delay(10);
+    const uint8_t outs = (uint8_t)((1u << EXIO_TP_RST) | (1u << EXIO_LCD_RST) | (1u << EXIO_POWER));
+    bool ok = writeReg(EXIO_REG_MODE, 0xFF) && writeReg(EXIO_REG_OUT, 0x00) &&
+              writeReg(EXIO_REG_PWM, 0) && writeReg(EXIO_REG_MODE, outs);
+    s_out = (uint8_t)((1u << EXIO_TP_RST) | (1u << EXIO_LCD_RST));
+    ok = ok && writeReg(EXIO_REG_OUT, s_out); delay(50);
+    s_out = 0;
+    ok = ok && writeReg(EXIO_REG_OUT, s_out); delay(50);
+    s_out = outs;
+    ok = ok && writeReg(EXIO_REG_OUT, s_out); delay(50);
+    s_ok = ok;
+    if (!s_ok) {
+        Serial.println(F("[board] CH32 helper did not answer at 0x24: no panel power, reset or backlight"));
+        return false;
+    }
+    setPin(EXIO_LCD_RST, false); delay(20);
+    setPin(EXIO_LCD_RST, true);  delay(120);
+    setPin(EXIO_TP_RST, false);  delay(20);
+    setPin(EXIO_TP_RST, true);   delay(300);   // the FT6336's boot
+    // The backlight stays OFF: the panel's memory holds noise (or the last
+    // picture) until the first frame is written. applyBrightness() lights it.
+    Serial.println(F("[board] CH32 helper at 0x24; panel powered, panel and touch reset"));
+    return true;
+}
+#else
 bool begin() {
     Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, I2C_HZ);
     delay(10);
@@ -61,25 +102,39 @@ bool begin() {
     Serial.println(F("[board] CH32 helper at 0x24; panel reset"));
     return true;
 }
+#endif
 
 void setBacklight(uint8_t duty) {
     if (!s_ok) return;
+#if defined(WS_C5_35)
+    writeReg(EXIO_REG_PWM, duty);   // upstream's, as seen on the board
+#else
     // Waveshare's own driver clamps at 97%; 255 here is that, not more.
     writeReg(EXIO_REG_PWM, (uint8_t)(((uint16_t)duty * 247u + 127u) / 255u));
+#endif
 }
 
 bool resetTouch() {
     if (!s_ok) return false;
+#if defined(WS_C5_35)
+    // The 3.5"'s FT6336: 20 ms low, 300 ms to boot (upstream's).
+    setPin(EXIO_TP_RST, false);
+    delay(20);
+    setPin(EXIO_TP_RST, true);
+    delay(300);
+#else
     // 100 ms low, then 500 ms before the controller answers -- Waveshare's.
     setPin(EXIO_TP_RST, false);
     delay(100);
     setPin(EXIO_TP_RST, true);
     delay(500);
+#endif
     return true;
 }
 
 }  // namespace WsC5
 
+#if !defined(WS_C5_35)   // the 3.5"'s touch is an FT6336: ws_c5_touch.cpp
 namespace Cst3530 {
 
 static bool s_ok = false;
@@ -177,4 +232,5 @@ bool read(uint16_t& x, uint16_t& y) {
 }
 
 }  // namespace Cst3530
+#endif  // !WS_C5_35
 #endif

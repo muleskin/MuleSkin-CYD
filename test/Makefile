@@ -170,6 +170,14 @@ TESTS += chestsig_test
 chestsig_test_SRCS  := $(SRC)/sense_cyd/csi_vitals.cpp
 chestsig_test_FLAGS := -DSENSE_MODEL_HOST=1
 
+# The Waveshare C5 3.5"'s FT6336 read: a short packet is no touch, a failed
+# read is retried, INT high leaves the bus alone (upstream SquachWatch
+# v1.51.0's ws_c5_touch_read_test.py). The test includes the driver itself,
+# against a Wire that hands out scripted packets, so nothing is linked in.
+TESTS += ws_c5_touch_test
+ws_c5_touch_test_SRCS  :=
+ws_c5_touch_test_FLAGS := -DWS_C5_35=1 -DTFT_WIDTH=320 -DTFT_HEIGHT=480
+
 # The firmware update's signature check (src/ota_sig.cpp), against real
 # mbedtls -- only where mbedtls is installed (CI: libmbedtls-dev). Probed by
 # preprocessing mbedtls_compat.h, which includes <mbedtls/version.h>.
@@ -198,6 +206,8 @@ run-$(1): $(OUT)/$(1)
 endef
 
 $(foreach t,$(TESTS),$(eval $(call TEST_rule,$(t))))
+# Rebuilt when the driver it includes changes.
+$(OUT)/ws_c5_touch_test: $(SRC)/ws_c5_touch.cpp
 
 clean:
 	@rm -rf $(OUT)

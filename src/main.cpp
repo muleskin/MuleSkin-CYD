@@ -57,6 +57,9 @@
 #if defined(WAVESHARE_C5)
 #include "waveshare_c5_board.h"   // the CH32 helper (reset, backlight) and the CST3530
 #endif
+#if defined(WS_C5_35)
+#include "ws_c5_touch.h"          // the 3.5"'s FT6336, on the helper's I2C bus
+#endif
 // The 3.5" comes resistive (ESP32-3248S035R: touch on the display's own bus)
 // and capacitive (ESP32-3248S035C: a GT911, the 3.2" capacitive's chip on the
 // same pins). CYD35 is both, for the panel and its two-band drawing; CYD35R
@@ -404,7 +407,7 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for the s
 #include "ui_security.h"
 #include "muleskin.h"
 #include "cap_touch.h"
-#if defined(TWATCH_S3)
+#if defined(TWATCH_S3) || defined(WS_C5_35)
 #define XPOWERS_CHIP_AXP2101
 #include <XPowersLib.h>
 #endif
@@ -543,7 +546,8 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for the s
 // clobbering this baseline with an absolute call.
 #if defined(WAVESHARE_C5)
 // Waveshare's own ST7789 init sends INVON (0x21). UNCONFIRMED by eye until
-// the board is looked at; INVERT in Settings flips it if wrong.
+// the board is looked at; INVERT in Settings flips it if wrong. The 3.5"'s
+// ST7796 wants it on too (seen upstream on the board, PR #83).
 constexpr bool PANEL_NEEDS_INVERSION = true;
 #elif defined(TWATCH_S3)
 // Confirmed on the watch 2026-09-22: the ST7789 wants inversion on (as
@@ -837,6 +841,13 @@ static uint16_t CAP_NY_MIN = TAB5_CAP_NY_MIN, CAP_NY_MAX = TAB5_CAP_NY_MAX;
 // The ST77922's own touch reports panel pixels: a pass-through.
 static uint16_t CAP_NX_MIN = St77922Touch::NX_MIN, CAP_NX_MAX = St77922Touch::NX_MAX;
 static uint16_t CAP_NY_MIN = St77922Touch::NY_MIN, CAP_NY_MAX = St77922Touch::NY_MAX;
+#elif defined(WS_C5_35)
+// The FT6336 reports the panel's own 320x480 pixels (WsTouch::read() drops
+// anything outside them): a pass-through. Upstream found the 2.8" ranges
+// below put taps nowhere near the finger on a board that skipped the
+// first-boot calibration (v1.51.0).
+static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = TFT_WIDTH - 1;
+static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = TFT_HEIGHT - 1;
 #elif defined(WAVESHARE_C5)
 // The CST3530 is expected to report the panel's own 240x320 pixels (Waveshare's
 // demo hands its numbers to LVGL unscaled). A starting point only: the
@@ -1113,6 +1124,26 @@ static bool readTouchRaw(int16_t& a, int16_t& b) {
     if (!Tab5Touch::read(x, y)) return false;
     a = (int16_t)x; b = (int16_t)y;
     return true;
+#elif defined(WS_C5_35)
+    // The FT6336 now and then drops a read with a finger held down (the bus
+    // fix lives inside WsTouch::read()), and a drag kept letting go and
+    // catching again. The last good contact is held for 90 ms, so one missed
+    // read is not a lift; a real release is longer than that. (Upstream's.)
+    {
+        static int16_t  s_lastA = 0, s_lastB = 0;
+        static uint32_t s_lastOk = 0;
+        uint16_t x, y;
+        if (WsTouch::read(x, y)) {
+            s_lastA = (int16_t)x; s_lastB = (int16_t)y; s_lastOk = millis();
+            a = s_lastA; b = s_lastB;
+            return true;
+        }
+        if (s_lastOk && (uint32_t)(millis() - s_lastOk) < 90) {
+            a = s_lastA; b = s_lastB;
+            return true;
+        }
+        return false;
+    }
 #elif defined(WAVESHARE_C5)
     uint16_t x, y;
     if (!Cst3530::read(x, y)) return false;
@@ -1219,7 +1250,8 @@ static bool s_screenDimmed = false;
 // CrowPanel are left out until somebody has pressed theirs -- except the
 // Freenove 3.5", whose one button is GPIO0 like a CYD's (upstream v1.34).
 // Not the Waveshare C5: its BOOT is GPIO28, and GPIO0 is the I2C bus's SDA --
-// every byte of touch traffic would read as a press.
+// every byte of touch traffic would read as a press. (The 3.5"'s BOOT is
+// GPIO28 too, and it has a power button of its own.)
 // Not the Tab5 either: a P4's GPIO0 is not a button there (touch drives it).
 #if defined(ESP32) && (!defined(SQW_S3) || defined(FREENOVE_S3_35)) && !defined(CROWPANEL7) && !defined(TAB5) && !defined(WAVESHARE_C5)
 #define SQW_BOOT_BTN 1
@@ -3284,7 +3316,7 @@ static void panelShow()   {}
 // "NONE" / "NO GAUGE" / "?" with no cell to read. The voltage-divider boards
 // cannot tell a cable from a full cell, so they never say CHG. (Upstream
 // v1.43 reads the chips directly; MuleSkin already had these lines.)
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35)
 static bool terminalBatteryState(uint8_t& pct, bool& charging) {
     char b[24];
 #if defined(TWATCH_S3)
@@ -3433,7 +3465,7 @@ void setup() {
 #if defined(TWATCH_S3)
     twatchPowerUp();
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35)
     // Read lazily, at TERMINAL MODE's first frame: the gauge and the power
     // chip are up by then.
     uiClearSetBatterySource(terminalBatteryState);
@@ -3643,6 +3675,12 @@ void setup() {
     ledcAttachPin(BL_PIN_S3, BL_CH_ORIG);
 #elif defined(WAVESHARE_C5)
     // No LEDC: the backlight is the CH32 helper's PWM (WsC5::setBacklight).
+#if defined(WS_C5_35)
+    // The panel's memory now holds the first fill, but the 3.5"'s glass lags
+    // it by about 0.1 s (upstream, on 240 fps video of the board). Waited out
+    // so applyBrightness() below lights a settled screen, not the old one.
+    delay(150);
+#endif
 #elif defined(NM_CYD_C5)
     // Backlight is TFT_BL (GPIO25) on this board and nothing else is a
     // backlight. The CYD pins below are actively wrong here, not merely
@@ -3925,6 +3963,16 @@ void setup() {
     Serial.println(usingCapTouch ? "Freenove S3 -- FT6336 capacitive touch answered."
                                  : "Freenove S3 -- FT6336 did not answer; no touch (FNK0104A?).");
     { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s (raw GPIO9 %u mV)\n", b, (unsigned)analogReadMilliVolts(9)); }
+#elif defined(WS_C5_35)
+    // The FT6336, on the helper chip's I2C bus (SDA 27 / SCL 26, 0x38), its
+    // reset already pulsed by WsC5::begin(). Panel pixels in the native
+    // portrait frame, mapped by the five-target calibration like the other
+    // capacitive boards. Then the AXP2101 on the same bus, for the battery.
+    usingCapTouch = WsTouch::begin();
+    Serial.println(usingCapTouch ? "Waveshare C5 3.5 -- FT6336 capacitive touch answered."
+                                 : "Waveshare C5 3.5 -- FT6336 did not answer; no touch.");
+    c5PmuBegin();
+    { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s\n", b); }
 #elif defined(WAVESHARE_C5)
     // The CST3530, on the helper chip's I2C bus (already up from
     // WsC5::begin()), reset through the helper's EXIO0. Units are the panel's
@@ -7416,6 +7464,8 @@ void loop() {
             info.boardName = "AWOK";
 #elif defined(FREENOVE_S3_40)
             info.boardName = "freenove-s3-40 BETA";
+#elif defined(WS_C5_35)
+            info.boardName = "ws-c5-35 BETA";
 #elif defined(FREENOVE_S3_35)
             info.boardName = "freenove-s3-35 BETA";
 #elif defined(TDECK_PLUS)

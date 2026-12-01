@@ -43,6 +43,8 @@ extern TFT_eSPI tft;
 // shared-bus branch below.
 #if defined(AWOK)
     #define SD_CS_PIN 14
+#elif defined(WS_C5_35)
+    #define SD_CS_PIN 9    // the 3.5": on the display's bus too (SCK 6, MISO 2, MOSI 7)
 #elif defined(WAVESHARE_C5)
     #define SD_CS_PIN 23
 #elif defined(NM_CYD_C5)

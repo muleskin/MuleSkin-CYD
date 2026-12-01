@@ -1,7 +1,8 @@
 // MuleSkin-CYD -- part of src/main.cpp, included where it stood:
 // Board power and batteries: the T-Watch S3's AXP2101 rails, haptic motor,
 // motion sensor, clock chip, battery, radio self-heal and crown; the battery
-// divider on the Freenove S3s and the T-Deck Plus; the Marauder V8's gauge.
+// divider on the Freenove S3s and the T-Deck Plus; the Marauder V8's gauge;
+// the Waveshare C5 3.5"'s AXP2101.
 //
 // One translation unit with main.cpp: this uses the globals and helpers
 // declared above its #include there, and what follows it uses this, so
@@ -154,6 +155,43 @@ void boardBatteryLine(char* out, size_t n) {
             if (mv < 2500) snprintf(line, sizeof line, "NONE");
             else snprintf(line, sizeof line, "%u%% %u.%02uV%s", (unsigned)pct, (unsigned)(mv / 1000),
                           (unsigned)(mv % 1000 / 10), charging ? "+" : "");
+        }
+    }
+    snprintf(out, n, "%s", line);
+}
+#endif
+
+#if defined(WS_C5_35)
+// The Waveshare C5 3.5"'s battery: the AXP2101 (the watch's power chip) on the
+// board's one I2C bus, SDA 27 / SCL 26, with the touch chip and the CH32
+// helper; a 3.7 V LiPo on its MX1.25 header, optional. Only its fuel gauge is
+// read here -- the rails are left as the chip powers up. Like the Marauder's
+// gauge it knows the charge and the cable itself. (Upstream SquachWatch
+// v1.51.0, PR #83.)
+static XPowersAXP2101 s_c5pmu;
+static bool           s_c5pmuOk = false;
+static void c5PmuBegin() {
+    s_c5pmuOk = s_c5pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, 27, 26);
+    if (!s_c5pmuOk) { Serial.println("[pmu] AXP2101 did not answer; no battery reading"); return; }
+    s_c5pmu.enableBattVoltageMeasure();
+    Serial.printf("[pmu] AXP2101 up: %s, battery %s\n", s_c5pmu.isVbusIn() ? "on USB" : "on battery",
+                  s_c5pmu.isBatteryConnect() ? "connected" : "not connected");
+}
+// The SYSTEM page's BATTERY row: "81% 4.12V", with "+" while it charges, or
+// "NONE" with no cell. One reading every two seconds: the bus is touch's too.
+void boardBatteryLine(char* out, size_t n) {
+    static uint32_t at = 0;
+    static char     line[20] = "";
+    const uint32_t now = millis();
+    if (!line[0] || now - at >= 2000) {
+        at = now ? now : 1;
+        if (!s_c5pmuOk) snprintf(line, sizeof line, "NO GAUGE");
+        else if (!s_c5pmu.isBatteryConnect()) snprintf(line, sizeof line, "NONE");
+        else {
+            const int      pct = s_c5pmu.getBatteryPercent();
+            const uint16_t mv  = s_c5pmu.getBattVoltage();
+            snprintf(line, sizeof line, "%d%% %u.%02uV%s", pct < 0 ? 0 : pct > 100 ? 100 : pct,
+                     (unsigned)(mv / 1000), (unsigned)(mv % 1000 / 10), s_c5pmu.isCharging() ? "+" : "");
         }
     }
     snprintf(out, n, "%s", line);
