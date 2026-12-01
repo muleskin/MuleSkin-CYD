@@ -14,6 +14,7 @@
 #                                     # update notice, in System Properties
 #   --no-checks                       # skip the host tests, flasher-page and
 #                                     # screens checks it runs before tagging
+#   tools/release.sh --check-only     # run just those checks, change nothing
 #
 # The version is three numbers because that is all the boards compare
 # (verNewer in src/ota_core.cpp): "3.1" or a commit hash never announces an
@@ -25,10 +26,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 die() { echo "release: $*" >&2; exit 1; }
 [ $# -ge 1 ] || usage
-VER=${1#v}; shift
+CHECK_ONLY=0
+if [ "$1" = --check-only ]; then CHECK_ONLY=1; VER=0.0.0; else VER=${1#v}; fi; shift
 PUSH=0; BUILD=0; CHECKS=1; NAME=""; NOTES=()
 while [ $# -gt 0 ]; do
   case $1 in
@@ -55,13 +57,15 @@ for n in "${NOTES[@]+"${NOTES[@]}"}"; do
 done
 jsonEsc() { local s=${1//\\/\\\\}; printf '%s' "${s//\"/\\\"}"; }
 [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "'$VER' is not x.y.z"
+if [ $CHECK_ONLY = 0 ]; then
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "not on main"
 [ -z "$(git status --porcelain)" ] || die "the working tree has changes; commit or stash them first"
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "$TAG already exists"
+fi
 
 # Newer than every release so far, or the boards would never take it.
 last=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
-if [ -n "$last" ]; then
+if [ -n "$last" ] && [ $CHECK_ONLY = 0 ]; then
   newest=$(printf '%s\n%s\n' "$last" "$VER" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
   [ "$newest" = "$VER" ] && [ "$last" != "$VER" ] || die "$VER is not newer than v$last"
 fi
@@ -69,16 +73,22 @@ fi
 # The checks CI runs, here too, before anything is stamped -- a release cut
 # with CI skipped, or from a tree CI never saw, still has to pass them.
 # --no-checks skips them (the server's --build run, say, after they passed).
-if [ $CHECKS = 1 ]; then
+if [ $CHECKS = 1 ] || [ $CHECK_ONLY = 1 ]; then
   echo "release: checking (host tests, flasher pages, screens) -- --no-checks to skip"
   node tools/check_flasher_js.js || die "a web-flasher page does not parse"
   # make: here if it is installed, else MSYS2's (the Windows setup this repo
   # is built on); neither -> say so and carry on, rather than block.
-  if command -v make >/dev/null 2>&1; then
-    run_make() { make "$@"; }
-  elif [ -x /c/msys64/usr/bin/bash ]; then
+  # On Windows MSYS2's own shell comes first even when a make is on PATH:
+  # MSYS2's make run from Git's bash loses the temp folder on the way to the
+  # MinGW compiler, which then tries C:\WINDOWS and fails ("Cannot create
+  # temporary file"). Its login shell sets the environment up whole.
+  if [ -x /c/msys64/usr/bin/bash ] && case $(uname -s) in MINGW*|MSYS*) true ;; *) false ;; esac; then
     here=$(pwd)
     run_make() { MSYSTEM=UCRT64 /c/msys64/usr/bin/bash -lc "cd '$here' && make $*"; }
+    # The emulator it builds needs MSYS2's runtime DLLs for the screens check.
+    export PATH="/c/msys64/ucrt64/bin:$PATH"
+  elif command -v make >/dev/null 2>&1; then
+    run_make() { make "$@"; }
   else
     run_make() { return 99; }
   fi
@@ -100,6 +110,7 @@ if [ $CHECKS = 1 ]; then
   fi
   rm -f "$log"
 fi
+[ $CHECK_ONLY = 1 ] && { echo "release: checks done (--check-only: nothing changed)"; exit 0; }
 
 shopt -s nullglob
 manifests=(web-flasher/manifest-*.json)

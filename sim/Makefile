@@ -59,8 +59,12 @@ FW_VERSION := $(shell git describe --tags --always 2>/dev/null || echo sim)
 CXXFLAGS := -std=c++17 -O1 -g -Wall -Wno-unused-parameter $(EXTRA_CXXFLAGS) \
             -I$(SIM_DIR) -I$(INC) -DFIRMWARE_VERSION=\"$(FW_VERSION)\"
 # MinGW (Windows) compilers: the POSIX bits its runtime lacks (see win_compat.h).
+# The linker names the binaries .exe there, so the targets carry it too:
+# a target named muleskinsim that never exists would re-link every time.
+EXE :=
 ifneq ($(findstring mingw,$(shell $(CXX) -dumpmachine)),)
 CXXFLAGS += -include $(SIM_DIR)/win_compat.h
+EXE := .exe
 endif
 
 UI_SRCS  := $(SRC)/theme.cpp \
@@ -161,8 +165,8 @@ LIVE_SRCS := $(SRC)/main.cpp \
 # without including it themselves and rely on that being implicit.
 LIVE_FLAGS := -include $(SIM_DIR)/Arduino.h -include $(INC)/cyd_user_setup.h
 
-BIN      := muleskinsim
-LIVE_BIN := muleskinsim-live
+BIN      := muleskinsim$(EXE)
+LIVE_BIN := muleskinsim-live$(EXE)
 
 # Objects live in build/, split by flag set: ui/ for the shared UI
 # sources (same flags in both binaries, compiled once), sim/ for the
@@ -188,6 +192,12 @@ $(error same basename in $(SRC) and $(SIM_DIR), vpath would pick the wrong one: 
 endif
 
 all: $(BIN) $(LIVE_BIN)
+# `make muleskinsim` (CI, tools/release.sh) means the same on Windows.
+ifneq ($(EXE),)
+.PHONY: muleskinsim muleskinsim-live
+muleskinsim: $(BIN)
+muleskinsim-live: $(LIVE_BIN)
+endif
 live: $(LIVE_BIN)
 
 $(OBJ_DIR)/ui/%.o: %.cpp Makefile
