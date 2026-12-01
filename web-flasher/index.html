@@ -811,7 +811,7 @@
         //
         // One per board the release workflow's lab branch publishes. A
         // named lab run (the "label" input) puts its name in each one.
-        ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
+        var labs = ['./manifest-lab-cyd.json', './manifest-lab-cyd-fast.json',
          './manifest-lab-cyd-ili9341.json', './manifest-lab-cyd-ili9341-fast.json',
          './manifest-lab-rlphantom-r.json', './manifest-lab-freenove32.json',
          './manifest-lab-twatch-s3.json', './manifest-lab-freenove-s3.json',
@@ -820,17 +820,36 @@
          './manifest-lab-nm-cyd-c5.json', './manifest-lab-cyd35c-fast.json',
          './manifest-lab-freenove-s3-40.json', './manifest-lab-marauder-v8.json',
          './manifest-lab-freenove-s3-35.json', './manifest-lab-tdeck-plus.json',
-         './manifest-lab-sticks3.json', './manifest-lab-cardputer-adv.json'].forEach(function (path) {
-          fetch(path, { cache: 'no-store' })
+         './manifest-lab-sticks3.json', './manifest-lab-cardputer-adv.json'].map(function (path) {
+          return fetch(path, { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (m) {
-              if (!m) return;
-              var o = document.createElement('option');
-              o.value = path;
-              o.textContent = (m.name || 'LAB — development build') + (m.version ? '  (' + m.version + ')' : '');
-              select.appendChild(o);
-            })
-            .catch(function () { /* not deployed; nothing to add */ });
+            .then(function (m) { return m ? { path: path, m: m } : null; })
+            .catch(function () { return null; /* not deployed; nothing to add */ });
+        });
+        // All at once, in this order, in a TEST BUILDS group at the TOP of
+        // the list: on this page they are what a tester came for, and a
+        // released build is the one you have to go looking for.
+        Promise.all(labs).then(function (found) {
+          found = found.filter(Boolean);
+          if (!found.length) return;
+          var g = document.createElement('optgroup');
+          g.label = 'TEST BUILDS';
+          found.forEach(function (f) {
+            var o = document.createElement('option');
+            o.value = f.path;
+            o.textContent = (f.m.name || 'LAB — development build') + (f.m.version ? '  (' + f.m.version + ')' : '');
+            g.appendChild(o);
+          });
+          select.insertBefore(g, select.firstChild);
+          // ?lab=1&board=cyd opens with that board's test build picked: the
+          // link to send a tester, so there is nothing to pick wrong.
+          // Without board= the released pick stays where it was.
+          var want = (window.location.search.match(/[?&]board=([a-z0-9-]+)/) || [])[1];
+          var idx = -1;
+          for (var i = 0; want && i < select.options.length; i++) {
+            if (select.options[i].value === './manifest-lab-' + want + '.json') { idx = i; break; }
+          }
+          if (idx >= 0) { select.selectedIndex = idx; applySelection(); }
         });
       }
     } catch (e) { /* location unavailable in some embeddings */ }
