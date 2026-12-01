@@ -25,7 +25,7 @@ decide against to **Never porting** (or the row's notes) with the reason.
 | v1.37.0 – v1.40.0 | done | d577a3f, 53ce1f5 | MuleSkin keeps its own FMDN, SmartTag and separated-only DULT checks. |
 | v1.41.0 – v1.49.0 | done | 33d2d73, e96849d, 6c24a90, 0d3a22e, d1b5186, 9075908, 46e4422, bc84783, 7d084bb, 923d7ef, c548641, 0e99a5c, 5738fa6 | Tab5: upstream's mascot screens, its Tab5 engine and the web emulator's DEMO left out. Cardputer EXT SCREEN not ported. |
 | v1.50.0 "Roll With It" (2026-11-22) | done | 52be162, 22b5fab, 489fb2d | LISTENER is 21 here (MOTION had 20). The Trail drawn into MuleSkin's card, not upstream's replacement card. AUTO UPLOAD at HOME, not on the charger. Mascot content and the skins left out: see below. |
-| v1.51.0 "Let It Snow" (2026-11-26), v1.51.1 "Bad Touch" (2026-11-30) | partly | 6678b15, d140b00, 0b0e3bb, 7a1d819, 2c1a0b4, fc85bde, 0c0e4b4, cb5c5dd | The fixes and small features are in (v3.17.0). The MORE INFO card, SCAN.LOG, the Tab5 SCREEN CHECK and Monster C5, and three boards are still open: see below. The December look is mascot content. |
+| v1.51.0 "Let It Snow" (2026-11-26), v1.51.1 "Bad Touch" (2026-11-30) | partly | 6678b15, d140b00, 0b0e3bb, 7a1d819, 2c1a0b4, fc85bde, 0c0e4b4, cb5c5dd, 4de72d0, 212174b | The fixes and small features are in (v3.17.0), and the Tab5 SCREEN CHECK and Monster C5 (v1.50.0's Tab5 part) after it. The MORE INFO card, SCAN.LOG and three boards are still open: see below. The December look is mascot content. |
 
 ## v1.50.0, how it came across
 
@@ -78,6 +78,28 @@ Ported (v3.17.0):
 - The T-Deck's trackball goes to the stop that way on the screen.
 - Tab5 and CrowPanel 7in: always rotation 0, no rotate control.
 
+Ported after v3.17.0:
+
+- Tab5: the SCREEN CHECK (upstream 0c579d9, 20a74db; here 4de72d0) -- tap the box (a miss runs the
+  five-target calibration), then "right way up?" turns the picture and the
+  touch half a turn; both escape hatches redo the whole check. Fitted to
+  MuleSkin's rotation 0 (cb5c5dd): the half turn is Tab5Panel's, apart from
+  screenRotation, which is where upstream's a9974aa also ended up. One
+  addition: the touch fit turns with the picture, so a calibrated chip in
+  another frame still lines up after the turn (include/tab5_flip.h).
+- Tab5: HUMAN SENSING on a Monster C5 on the M5-Bus (here 212174b; v1.50.0's 52c1c44,
+  only its Tab5 part; SCAN.LOG is the rest of that commit). Found at boot,
+  VITALS included, the radio's badge on every sensing page, the real band.
+  Adapted: MuleSkin never carried upstream's Tab5 sensing through its own C6
+  (sense_tab5.cpp's C6 half, ui_sensing_tab5.cpp), so the engine here is
+  Monster-only, drawn on MuleSkin's own sensing screens at 640x360; no
+  Monster, no sensing. The badge carries the firmware (upstream's RADIO tab
+  is part of its Tab5 screens). Upstream's "skip the C6 update prompt" is
+  for a sensing-update offer MuleSkin does not have; the RADIO UPDATE prompt
+  is the detector's and stays. SENSE ARM is hidden on the Tab5. Upstream's
+  C6 sensing came in v1.47-v1.49 and was left out then (that row's notes);
+  it would need the Tab5 build to join networks first.
+
 Already true here: Sonos over Bluetooth said Sonos; the console line was
 600 characters, not 48; the T-Deck's CHARGE MODE already dimmed; the Tab5's
 WiFi scan was already passive; a tracker's OWNER line already shows on both
@@ -89,8 +111,6 @@ Still open (ported later or moved to Never porting, each with its reason):
   FIRST / FOLLOWING tiles) and its reworded explanations. MuleSkin's info
   panel and its own text would need to take it in, not be replaced by it.
 - SCAN.LOG and RESULTS.LOG, the scan screens' redraw.
-- Tab5: the SCREEN CHECK (touch line-up and upside-down picture), and HUMAN
-  SENSING on a Monster C5 on the M5-Bus.
 - Boards, each build-from-source upstream too: Waveshare ESP32-C5 3.5in
   (ws-c5-35, -gps), the E32R28T, the MeowKit-S3.
 - The flasher's ?lab=1 ordering.

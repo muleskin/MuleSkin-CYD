@@ -26,7 +26,8 @@ flasher, and it is not in the release or CI board lists.
 | | State here |
 |---|---|
 | Screen, landscape 1280×720 | In (upstream: works, 60 fps on a still background) |
-| Touch | In, no calibration (upstream: works) |
+| Touch | In, panel pixels (upstream: works); the SCREEN CHECK lines it up on first boot (see below) |
+| Upside-down picture | In: the SCREEN CHECK can turn the picture and the touch half a turn |
 | WiFi detection | In, through the C6 (upstream: every WiFi category of its emitter walk caught) |
 | Bluetooth detection | In, through the C6 (upstream: every tracker caught) |
 | RING | Built in: the C6's controller carries connections and the core's NimBLE host has the central role. **Not tried anywhere**: upstream's Tab5 has no RING |
@@ -35,7 +36,7 @@ flasher, and it is not in the release or CI board lists.
 | WiFi updates, WIFI TIME, PUSH ALERTS, extra rules | **No**: the C6's radio sniffs, it does not join a network yet. `src/tab5_stubs.cpp` answers for them |
 | Bluetooth firmware updates | No (`ota_ble.cpp` is out of the build) |
 | The karma check | No: the C6 extension does not forward probe responses |
-| HUMAN SENSING | **No**. Upstream senses on the Tab5 through its C6 with an engine and screens of their own (`sense_tab5.cpp`, `ui_sensing_tab5.cpp`), not MuleSkin's `src/sense_cyd/`; they were left out. The C6 image does carry upstream's sensing extension (see below); it stays idle |
+| HUMAN SENSING | **Only on a Monster C5** on the M5-Bus (see below), with MuleSkin's own sensing screens, SCOPE, SNEAK and VITALS included. Not through the Tab5's own C6: upstream's engine for that was left out, and the C6 image's sensing extension stays idle. No SENSE ARM |
 | Portrait | No: the picture is locked landscape |
 | SD card, speaker, battery, power button | Not driven |
 | Status light, BOOT button | None |
@@ -99,6 +100,100 @@ Upstream's other 640×360 work (backgrounds sized for the wider band, the FONTS
 page's starting sizes for the Tab5) is about screens MuleSkin does not have:
 there is no FONTS page here, and MuleSkin's backgrounds already size from the
 canvas.
+
+## SCREEN CHECK
+
+From upstream v1.51.0. M5Stack ships three panel and touch pairs in the
+Tab5 (ST7123, ST7121, and the older ILI9881C with a GT911), and a unit out
+in the wild showed upstream's picture upside down with taps that did nothing
+useful. So the Tab5 asks itself, once, on first boot:
+
+1. **TAP HERE.** A tap inside the box (with 30 px of slack) means the touch
+   already lines up. A miss runs the five-target touch calibration, which
+   fits swapped or mirrored axes, and asks again (three tries).
+2. **Is this text the right way up?** YES finishes. NO, FLIP turns the
+   picture and the touch half a turn together and asks again.
+
+The answers are saved (NVS `t5flip`, `t5chk`). Nobody tapping for 30 s
+carries on and asks again next boot. The bottom line names the screen, the
+touch chip and the P4's revision as M5GFX found them, and after a tap what
+the touch read and where it landed: a photo of it says which unit it is.
+The boot log has the same line (`[tab5] screen ST7123, touch ST7123, chip v1.0`).
+
+- **Run it again:** SETTINGS > SYSTEM > SCREEN CHECK (the CALIBRATE TOUCH
+  row on the other boards).
+- **Start over:** either touch escape hatch -- hold the screen during the
+  "Hold anywhere now" moment at boot, or hold the bottom middle of the main
+  screen for 1.5 s -- forgets the calibration, the flip and the check, puts
+  the picture back as built and runs the whole check again. A wrong answer
+  to "right way up?" is never stuck.
+
+How the turn fits with the rest:
+
+- The board's rotation stays 0 (`SQW_FIXED_LANDSCAPE`). The half turn is
+  `Tab5Panel::setFlip`, applied in three places: the blit (a logical column
+  lands on native rows counted from the other end, each word at the mirrored
+  index), the fallback drawing (rectangles from the far corner) and the touch
+  (`Tab5Touch::read` turns its reading about the panel's middle). The
+  arithmetic is `include/tab5_flip.h`, checked by `test/tab5_flip_test.cpp`.
+- The touch reading is signed and no longer clipped to the panel: a chip
+  reporting in another frame gave numbers outside it, which were dropped, and
+  most of the glass did nothing. The calibration can fit them.
+- **Not upstream's:** when the picture turns, the touch fit turns with it
+  (`Tab5Flip::turnFit`). The built-in map comes out the same either way, but
+  a five-target fit of a chip reporting in another frame -- exactly what the
+  calibration in step 1 is for -- would be off after NO without it.
+
+## HUMAN SENSING on a Monster C5
+
+From the Monster C5 part of upstream v1.50.0. An **M5MonsterC5** (an
+ESP32-C5 board) plugged into the Tab5's M5-Bus, running the sensing radio's
+firmware (upstream's Tab5 Monster C5 CSI Human Sensing project), senses the
+room by itself: it parks on the loudest channel it hears, **2.4 or 5 GHz**,
+runs the motion models and fits VITALS' chest signal, and prints its
+readings as text lines. The Tab5 only listens. `src/sense_cyd/sense_tab5.cpp`
+is the engine, `include/sense_monster.h` the lines (checked by
+`test/sense_monster_test.cpp`), and the screens are MuleSkin's own
+(`ui_sensing_cyd.cpp` at 640x360), SCOPE, SNEAK and VITALS included.
+
+| | |
+|---|---|
+| Link | UART1 at 115200 8N1: Tab5 **TX 37 / RX 38** (the C5's UART0, TX 11 / RX 12) |
+| From the Monster | `$S` status ten a second, `$T` paths, `$V` VITALS samples, `$I` firmware and MAC, `#` notes |
+| To the Monster | `info`, `vitals on` / `vitals off`, `vitalsnet forget`, and SENSE `<cmd>` from the console |
+
+- **At boot**, four seconds in, the Tab5 listens on the M5-Bus for six
+  seconds, whatever screen is up. A Monster that answers gets a MONSTER C5
+  FOUND toast and its `$I` line on the console. A Monster running other
+  firmware (JanOS, the MonsterC5 app) sends none of these lines and is left
+  alone. The pins are let go after, so the Monster's own USB-C can still
+  reach it.
+- **Opening HUMAN SENSING** looks again (5 s for one found at boot, 2.5 s
+  otherwise). Found, it senses there; the network list does not matter.
+  Not found, the screen says NO RADIO: plug one in and reopen it.
+- **Every sensing page** has the radio's badge top right: MONSTER C5 and its
+  firmware filled in pink, or FINDING RADIO / NO RADIO outlined. The title
+  bar shows the real band (`5 GHz ch 36`).
+- **VITALS**: the Monster does the fit and sends `$V` lines; if they stop
+  (it restarted) the Tab5 asks again every 12 s.
+- The detector pauses while the screen is up, as on every board, though
+  the C6 is not needed for it.
+
+Left out from upstream, each with its reason:
+
+- **Sensing through the Tab5's own C6** (upstream's `sense_tab5.cpp` joins a
+  network over ESP-Hosted, pings the router and lends the C6's frame slot to
+  its sensing lines; its screens are `ui_sensing_tab5.cpp`). MuleSkin's Tab5
+  build leaves the C6 to the detector and does not join networks, and never
+  carried that engine. So there is no TAB5 C6 badge state.
+- **Its RADIO tab** is part of upstream's Tab5 screens; the badge carries
+  the Monster's firmware instead.
+- **The C6 update prompt skipped while the Monster is there**: upstream
+  skips its *sensing* update offer (a C6 image without the sensing
+  extension). MuleSkin has no such offer; its RADIO UPDATE prompt is for the
+  sniff extension the detector needs, and stays.
+- **SENSE ARM**: its row is hidden here. An armed Tab5 with no Monster would
+  pause the detector for nothing.
 
 ## The radio: an ESP32-C6 over SDIO
 
@@ -229,6 +324,7 @@ expanders are all M5GFX's; the firmware only names them.
 | C6 reset | 15, **active-high** |
 | Expander 0x43 | P4 LCD reset, P5 touch reset, P1 speaker enable, P2 5 V out |
 | Expander 0x44 | P0 C6 power, P3 USB 5 V, P7 charge enable |
+| M5-Bus UART1 (a Monster C5) | TX 37, RX 38 |
 
 ## Memory and flash
 
@@ -256,3 +352,17 @@ port. **None of it has been seen on MuleSkin.** To check on a board:
 - [ ] WIFI NETWORKS lists networks from the C6's scan
 - [ ] An hour or more with both radios: heap flat, no resets
 - [ ] Settings persist across a power cycle
+- [ ] First boot runs the SCREEN CHECK; a tap in the box passes, the bottom
+      line names the panel and the touch chip correctly
+- [ ] NO, FLIP turns the picture upright on a unit that shows it upside
+      down, the touch still lands where pressed, and both survive a reboot
+- [ ] A miss runs the five-target calibration, and after it (and after a
+      flip) the touch lands where pressed
+- [ ] Holding the screen at boot, and the bottom middle of the main screen,
+      each run the whole check again with the picture back as built
+- [ ] A Monster C5 with the sensing firmware is found at boot (toast,
+      `[sense] Monster C5 on the M5-Bus: ...`); HUMAN SENSING reads from it,
+      the badge shows its firmware, a 5 GHz channel shows as 5 GHz
+- [ ] VITALS on the Monster; leaving the screen sends `vitals off` and the
+      detector comes back
+- [ ] No Monster: NO RADIO on the sensing screen, the detector back on leaving

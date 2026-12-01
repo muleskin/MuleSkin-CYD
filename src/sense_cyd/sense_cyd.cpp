@@ -16,8 +16,9 @@
 //
 // Console (SENSE <cmd>): cal | win <ms> | caltime <ms> | hold <ms> | pingms <ms> | rates | stat | help
 // Ported from upstream SquachWatch v1.42-v1.49 (with v1.44's heap-only
-// buffers); upstream's Tab5 engine (sense_tab5.cpp) is not carried here.
-#if defined(SENSE_CYD_APP)
+// buffers). The Tab5 has an engine of its own (sense_tab5.cpp): its P4 has
+// no radio, and a Monster C5 on its M5-Bus does the sensing.
+#if defined(SENSE_CYD_APP) && !defined(TAB5)
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_wifi.h>

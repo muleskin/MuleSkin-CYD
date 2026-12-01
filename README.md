@@ -650,9 +650,11 @@ Not on the flasher until they have been run on a board here
   1280x720 touch screen (the app draws 640x360, doubled) and no radio of its
   own. WiFi and Bluetooth come from the ESP32-C6 beside it over ESP-Hosted,
   running upstream's sniff extension (`tools/tab5-c6/`); on first boot the
-  app offers to write that firmware to the C6 itself. No SD card, WiFi
-  updates, WIFI TIME or PUSH ALERTS on it yet, and no HUMAN SENSING. Never
-  run on a board here. See docs/TAB5.md.
+  app offers to write that firmware to the C6 itself. A SCREEN CHECK on
+  first boot lines the touch up and turns the picture if it is upside down;
+  HUMAN SENSING runs on a Monster C5 plugged into its M5-Bus (upstream
+  v1.50-v1.51). No SD card, WiFi updates, WIFI TIME or PUSH ALERTS on it
+  yet. Never run on a board here. See docs/TAB5.md.
 
 ### TERMINAL MODE, brought over from upstream SquachWatch (v1.43-v1.49)
 
@@ -784,6 +786,8 @@ hard, and they can be wrong. SENSING itself is not.
 T-Deck Plus, the StickS3, the Cardputer ADV and the Freenove S3s. Not the
 ESP32-C5 boards (NM-CYD-C5, Marauder V8, Waveshare C5): their radio's
 channel-state calls differ, and upstream has not ported it there either.
+The Tab5 senses only on a Monster C5 on its M5-Bus, which does the sensing
+itself, 5 GHz included (docs/TAB5.md).
 It costs about 33 KB of flash; its buffers (about 8.5 KB, more for SCOPE
 and VITALS) come from the heap only while the screen is open and go back
 when it closes (upstream v1.44's fix), so a board that never opens it
@@ -796,8 +800,9 @@ scans with the heap it always had.
 `SHOT` on the dev builds.
 
 The motion model is ESP32Marauder's CsiMotionModel (MIT, justcallmekoko),
-as upstream's is. Not brought over: upstream's Tab5 sensing (its ESP32-C6
-radio, its own screens), the mascot's reactions on these screens
+as upstream's is. Not brought over: upstream's Tab5 sensing through its own
+ESP32-C6 and its own screens (the Tab5 senses on a Monster C5 here), the
+mascot's reactions on these screens
 (MuleSkin's mascot is compiled out) and the web emulator's DEMO room.
 
 ### Fixes brought over from upstream SquachWatch (v1.41-v1.49)

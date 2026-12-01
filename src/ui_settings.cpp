@@ -103,7 +103,11 @@ static const SettingsRow ALL_ROWS[] = {
     // (the detector paused while HUMAN SENSING is up; upstream SquachWatch v1.42).
     SettingsRow::SENSING,
     // ...and the same without its screen: the room watched, detector paused.
+    // Not on the Tab5: it senses on a Monster C5 that may not be plugged in,
+    // and an armed board with none would pause the detector for nothing.
+#if !defined(TAB5)
     SettingsRow::SENSE_ARM,
+#endif
 #endif
     // APPEARANCE opens the display page -- see APPEARANCE_ROWS. It sat at the
     // very top of this list, which put it under the first thumb that opened
@@ -548,9 +552,17 @@ struct ConfirmText {
     const char* verb;     // the button that goes through with it
 };
 static const ConfirmText CONFIRMS[] = {
+#if defined(TAB5)
+    // On the Tab5 the row is the SCREEN CHECK: the touch and which way up
+    // (upstream v1.51.0).
+    { SettingsRow::CALIBRATE, "SCREEN CHECK?",
+      "Checks the touch and which",
+      "way up the picture is.", "CHECK" },
+#else
     { SettingsRow::CALIBRATE, "RECALIBRATE?",
       "Replaces the touch calibration",
       "you are using right now.", "CALIBRATE" },
+#endif
     // The second line is the part worth stopping for. Outfits earned by
     // detection count are gated on the lifetime total, so zeroing it takes
     // them away again; the ones earned by finding something are not, and
@@ -1142,7 +1154,11 @@ static void rowContent(SettingsRow r, const DetectionEngine& eng, char* valBuf, 
             label = "SECURITY"; value = Security::enabled() ? "PIN ON" : "OFF";
             break;
         case SettingsRow::CALIBRATE:
+#if defined(TAB5)
+            label = "SCREEN CHECK";
+#else
             label = "CALIBRATE TOUCH";
+#endif
             break;
         case SettingsRow::CHECK_COLORS:
             label = "CHECK COLORS";
