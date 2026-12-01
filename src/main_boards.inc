@@ -1,7 +1,7 @@
 // MuleSkin-CYD -- part of src/main.cpp, included where it stood:
 // Board power and batteries: the T-Watch S3's AXP2101 rails, haptic motor,
 // motion sensor, clock chip, battery, radio self-heal and crown; the battery
-// divider on the Freenove S3s and the T-Deck Plus; the Marauder V8's gauge;
+// divider on the Freenove S3s, the T-Deck Plus and the E32R28T; the Marauder V8's gauge;
 // the Waveshare C5 3.5"'s AXP2101.
 //
 // One translation unit with main.cpp: this uses the globals and helpers
@@ -65,14 +65,17 @@ static void twatchPowerUp() {
 }
 #endif
 
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TDECK_PLUS) || defined(E32R28T)
 // GPIO9 on the 2.8" and 4.0", GPIO8 on the 3.5" (Freenove's battery sketch).
 // The T-Deck Plus is the same shape: its 2000 mAh cell through a 1:2 divider
 // on GPIO4 (LilyGo's BOARD_BAT_ADC), a charger whose LED is the only status.
+// So is the E32R28T, on GPIO34 (upstream v1.51.0, PR #157).
 #if defined(FREENOVE_S3_35)
 #define BOARD_BAT_ADC 8
 #elif defined(TDECK_PLUS)
 #define BOARD_BAT_ADC 4
+#elif defined(E32R28T)
+#define BOARD_BAT_ADC 34
 #else
 #define BOARD_BAT_ADC 9
 #endif

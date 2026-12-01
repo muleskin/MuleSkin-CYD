@@ -662,6 +662,10 @@ Run on a board upstream, never here, so not on the flasher:
   #83 by slickrick773): the 2.8"'s helper chip with a 480x320 ST7796, FT6336
   touch and an AXP2101 battery reading; the `-gps` build reads an LC76G on
   the header's I2C. See docs/WAVESHARE-C5-35.md.
+- `cyd-e32r28t` -- the ESP32-32E 2.8" (E32R28T, PR #157 by K.C. Budd): the
+  `cyd-ili9341` board with its LiPo read on GPIO34, for the BATTERY row and
+  TERMINAL MODE. The flasher's ILI9341 build runs it without the battery.
+  See docs/E32R28T.md.
 
 ### TERMINAL MODE, brought over from upstream SquachWatch (v1.43-v1.49)
 

@@ -29,6 +29,7 @@ jobs:
         include:
           - { env: cyd-gps,                pf: esp32 }
           - { env: cyd-ili9341-gps,        pf: esp32 }
+          - { env: cyd-e32r28t,            pf: esp32 }
           - { env: cyd-fast-flood,         pf: esp32 }
           - { env: rlphantom,              pf: esp32 }
           - { env: rlphantom-r-alt,        pf: esp32 }

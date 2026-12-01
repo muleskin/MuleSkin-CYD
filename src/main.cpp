@@ -3316,7 +3316,7 @@ static void panelShow()   {}
 // "NONE" / "NO GAUGE" / "?" with no cell to read. The voltage-divider boards
 // cannot tell a cable from a full cell, so they never say CHG. (Upstream
 // v1.43 reads the chips directly; MuleSkin already had these lines.)
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35) || defined(E32R28T)
 static bool terminalBatteryState(uint8_t& pct, bool& charging) {
     char b[24];
 #if defined(TWATCH_S3)
@@ -3465,7 +3465,7 @@ void setup() {
 #if defined(TWATCH_S3)
     twatchPowerUp();
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35) || defined(E32R28T)
     // Read lazily, at TERMINAL MODE's first frame: the gauge and the power
     // chip are up by then.
     uiClearSetBatterySource(terminalBatteryState);
