@@ -2,6 +2,7 @@
 #include "tab5_display.h"
 #include "tab5_panel.h"
 #include "tab5_blit.h"
+#include "tab5_flip.h"
 #include <Arduino.h>
 #include <M5GFX.h>
 
@@ -37,6 +38,8 @@ void Tab5TFT::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t colo
     if (x + w > TAB5_LOGICAL_W) w = TAB5_LOGICAL_W - x;
     if (y + h > TAB5_LOGICAL_H) h = TAB5_LOGICAL_H - y;
     if (w <= 0 || h <= 0) return;
+    // Half a turn round when the SCREEN CHECK said so, as the blit does.
+    Tab5Flip::rect(x, y, w, h, Tab5Panel::flipped(), TAB5_LOGICAL_W, TAB5_LOGICAL_H);
     M5GFX& g = Tab5Panel::gfx();
     g.startWrite();
     g.fillRect(x * TAB5_SCALE, y * TAB5_SCALE, w * TAB5_SCALE, h * TAB5_SCALE, (uint16_t)color);
@@ -63,6 +66,7 @@ void Tab5TFT::drawLine(int32_t xs, int32_t ys, int32_t xe, int32_t ye, uint32_t 
 
 uint16_t Tab5TFT::readPixel(int32_t x, int32_t y) {
     if (!Tab5Panel::up() || x < 0 || y < 0 || x >= TAB5_LOGICAL_W || y >= TAB5_LOGICAL_H) return 0;
+    Tab5Flip::rect(x, y, 1, 1, Tab5Panel::flipped(), TAB5_LOGICAL_W, TAB5_LOGICAL_H);
     return (uint16_t)Tab5Panel::gfx().readPixel(x * TAB5_SCALE, y * TAB5_SCALE);
 }
 
