@@ -62,11 +62,22 @@ inline void yield() {}
 // Arduino's random(max) and random(min,max) -- real firmware seeds this
 // from an ADC noise source; deterministic seeding here is fine for a
 // dev-preview tool and makes a reproducible frame reproducible.
-inline long random(long howbig) { return howbig <= 0 ? 0 : ::rand() % howbig; }
-inline long random(long howsmall, long howbig) {
-    return howbig <= howsmall ? howsmall : howsmall + (::rand() % (howbig - howsmall));
+//
+// Its own generator, not the C library's rand(): glibc and MinGW roll
+// different sequences, so the glitch speckles came out in different places
+// on CI's Linux and on Windows, and sim/golden could only match one of them.
+// One shared state for every translation unit (an inline function's static).
+inline uint32_t& simRandState() { static uint32_t s = 1; return s; }
+inline long simRand() {
+    uint32_t& s = simRandState();
+    s = s * 1103515245u + 12345u;
+    return (long)((s >> 1) & 0x7FFFFFFF);
 }
-inline void randomSeed(unsigned long s) { ::srand((unsigned)s); }
+inline long random(long howbig) { return howbig <= 0 ? 0 : simRand() % howbig; }
+inline long random(long howsmall, long howbig) {
+    return howbig <= howsmall ? howsmall : howsmall + (simRand() % (howbig - howsmall));
+}
+inline void randomSeed(unsigned long s) { simRandState() = (uint32_t)s; }
 
 // ---- attributes that only mean something on real hardware ------------
 #define IRAM_ATTR
