@@ -983,6 +983,7 @@
     var codeIn = document.getElementById('boardCode');
     var codeOut = document.getElementById('boardCodeAnswer');
     var CODES = [
+      { re: /E32R28|32E.*240X320|32E.*2\.8|2\.8.*32E/, v: './manifest-cyd-ili9341.json', say: 'That’s the ESP32-32E 2.8" (E32R28T): the 2.8" CYD’s ILI9341 build runs it. Selected below. (Its battery reading is a build-it-yourself extra: cyd-e32r28t.)' },
       { re: /2432S028/,             v: './manifest-cyd.json',         say: 'That’s the 2.8" CYD. If the screen goes white, pick the ILI9341 one instead.' },
       { re: /2432S032C/,            v: './manifest-cyd32c.json',      say: 'That’s the 3.2" capacitive. Selected below.' },
       { re: /FNK0?103|2432S032R?$/, v: './manifest-freenove32.json',  say: 'That’s the 3.2" resistive. Selected below.' },

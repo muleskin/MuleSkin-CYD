@@ -23,7 +23,7 @@
 // and the Tab5 (640x360) when a Monster C5 senses for it. Everywhere else
 // HUMAN SENSING is the one screen, exactly as it was. SENSE_RICH_SIM is the
 // emulator's render tool.
-#if defined(SENSE_CYD_APP) && (defined(TDECK_PLUS) || defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TAB5) || defined(SENSE_RICH_SIM))
+#if defined(SENSE_CYD_APP) && (defined(TDECK_PLUS) || defined(MEOWKIT) || defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(TAB5) || defined(SENSE_RICH_SIM))
 #define SENSE_RICH 1
 #else
 #define SENSE_RICH 0

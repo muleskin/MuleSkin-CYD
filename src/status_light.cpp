@@ -34,7 +34,7 @@
 #define STATUS_LIGHT_HW 1
 #elif defined(WAVESHARE_C5)
 #define STATUS_LIGHT_HW 0
-#elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || (defined(NM_CYD_C5) && !defined(MARAUDER_V8))
+#elif defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MEOWKIT) || (defined(NM_CYD_C5) && !defined(MARAUDER_V8))
 #define STATUS_LIGHT_HW 2
 // Not the Marauder V8: Marauder's own build leaves its WS2812 off
 // (HAS_NEOPIXEL_LED commented out) and 27 is a strapping pin on the C5, so it
@@ -69,6 +69,8 @@ static const uint8_t PIN_ACT = 28;
 static const uint8_t PIN_WS2812 = 27;
 #elif defined(FREENOVE_S3_35)
 static const uint8_t PIN_WS2812 = 40;   // the 3.5", per Freenove's LED sketch
+#elif defined(MEOWKIT)
+static const uint8_t PIN_WS2812 = 38;   // the MeowKit's one WS2812 (upstream v1.51.1)
 #else
 static const uint8_t PIN_WS2812 = 42;
 #endif

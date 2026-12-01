@@ -355,6 +355,18 @@ static const uint32_t kCydGpsBauds[] = { CYD_GPS_BAUD, 9600, 38400, 115200 };
 static uint8_t  s_cydGpsBaudIdx = 0;
 static uint32_t s_cydGpsBaudAt = 0;
 
+#if defined(CYD_GPS_I2C)
+#include "ws_c5_gps.h"
+// The Waveshare C5 3.5" (ws-c5-35-gps): no UART at all. Its header's UART is
+// not bonded to the chip, so Waveshare's LC76G goes on the header's SDA/SCL
+// (the touch bus) and WsGps reads it over I2C. One speed, nothing to search.
+static void cydGpsStart() {
+    Gnss::reset();
+    WsGps::begin();
+    Wardrive::sdBegin();
+}
+static void cydGpsBaudTick(uint32_t) {}
+#else
 static void cydGpsStart() {
     Gnss::reset();
     // TX -1: the module's RX is not wired. The core fills in its default
@@ -380,6 +392,7 @@ static void cydGpsBaudTick(uint32_t now) {
     CYD_GPS_SERIAL.updateBaudRate(kCydGpsBauds[s_cydGpsBaudIdx]);
     Serial.printf("[gps] nothing heard: trying %lu baud\n", (unsigned long)kCydGpsBauds[s_cydGpsBaudIdx]);
 }
+#endif
 
 static const char* cydWardriveStateName(Wardrive::SdState st) {
     switch (st) {
@@ -400,8 +413,13 @@ static void cydGpsTick(uint32_t now) {
     else if (cmd == 3) {
         const Gnss::Sky k = Gnss::sky();
         const Gnss::Fix& f = Gnss::fix();
+#if defined(CYD_GPS_I2C)
+        Serial.printf("[gps] status: I2C 0x50, %lu reads, %lu with no answer; sentences %lu good, %lu bad; in view %u, heard %u, used %u; ",
+                      (unsigned long)WsGps::cycles(), (unsigned long)WsGps::fails(),
+#else
         Serial.printf("[gps] status: %lu baud; sentences %lu good, %lu bad; in view %u, heard %u, used %u; ",
                       (unsigned long)kCydGpsBauds[s_cydGpsBaudIdx],
+#endif
                       (unsigned long)Gnss::good(), (unsigned long)Gnss::bad(), k.view, k.heard, f.used);
         if (s_cydGpsFirstFixMs) Serial.printf("first fix %lu s after boot; ", (unsigned long)(s_cydGpsFirstFixMs / 1000));
         else                    Serial.print(Gnss::faked() ? "no real fix yet; " : "no fix yet; ");
@@ -454,7 +472,11 @@ static void cydGpsTick(uint32_t now) {
     // does not go stale while the console test runs.
     if (Gnss::faked()) Gnss::fake(Gnss::fix().lat7, Gnss::fix().lon7, Clock::isSet() ? Clock::nowEpoch() : 0, now);
 
+#if defined(CYD_GPS_I2C)
+    WsGps::tick([](char c, uint32_t at) { Gnss::feed(c, at); }, now);
+#else
     while (CYD_GPS_SERIAL.available()) Gnss::feed((char)CYD_GPS_SERIAL.read(), now);
+#endif
     Wardrive::sdTick(now, engine.sd().ready());
 
     const Gnss::Fix& f = Gnss::fix();

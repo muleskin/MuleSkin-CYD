@@ -29,12 +29,14 @@ jobs:
         include:
           - { env: cyd-gps,                pf: esp32 }
           - { env: cyd-ili9341-gps,        pf: esp32 }
+          - { env: cyd-e32r28t,            pf: esp32 }
           - { env: cyd-fast-flood,         pf: esp32 }
           - { env: rlphantom,              pf: esp32 }
           - { env: rlphantom-r-alt,        pf: esp32 }
           - { env: twatch-s3-loratx,       pf: esp32 }
           - { env: freenove-s3-gps,        pf: esp32 }
           - { env: freenove-s3-35-gps,     pf: esp32 }
+          - { env: meowkit,                pf: esp32 }
           - { env: sticks3-dev,            pf: esp32 }
           - { env: cardputer-adv-dev,      pf: esp32 }
           - { env: crowpanel7-native,      pf: esp32 }
@@ -42,6 +44,8 @@ jobs:
           - { env: crowpanel7-probe,       pf: esp32 }
           - { env: crowpanel7-touchtrace,  pf: esp32 }
           - { env: waveshare-c5-28,        pf: c5 }
+          - { env: ws-c5-35,               pf: c5 }
+          - { env: ws-c5-35-gps,           pf: c5 }
           - { env: tab5,                   pf: c5 }
           - { env: tab5-paneltest,         pf: c5 }
           - { env: tab5-radiotest,         pf: c5 }
