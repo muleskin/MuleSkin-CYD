@@ -506,7 +506,9 @@ namespace Theme {
     // Covers A-Z, 0-9, space, '!'; anything else is silently skipped.
     // LG is sized for the boot splash title, MD for the ALERT screen's
     // "!! DETECTION !!" — pick whichever fits the string in question.
-    enum class BangersSize { LG, MD, XL };   // XL: capitals only, for the meeting sign
+    // XL: capitals only, for the meeting sign. SM: the MORE INFO card's names and
+    // tiles (info_card.cpp), with ':' '.' '/' too; its capitals start at row 0.
+    enum class BangersSize { LG, MD, XL, SM };
 
     // x,y is the top-left of the font's ascender box, same convention
     // as TFT_eSPI's setCursor for the built-in font.

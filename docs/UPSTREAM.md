@@ -25,7 +25,7 @@ decide against to **Never porting** (or the row's notes) with the reason.
 | v1.37.0 – v1.40.0 | done | d577a3f, 53ce1f5 | MuleSkin keeps its own FMDN, SmartTag and separated-only DULT checks. |
 | v1.41.0 – v1.49.0 | done | 33d2d73, e96849d, 6c24a90, 0d3a22e, d1b5186, 9075908, 46e4422, bc84783, 7d084bb, 923d7ef, c548641, 0e99a5c, 5738fa6 | Tab5: upstream's mascot screens, its Tab5 engine and the web emulator's DEMO left out. Cardputer EXT SCREEN not ported. |
 | v1.50.0 "Roll With It" (2026-11-22) | done | 52be162, 22b5fab, 489fb2d | LISTENER is 21 here (MOTION had 20). The Trail drawn into MuleSkin's card, not upstream's replacement card. AUTO UPLOAD at HOME, not on the charger. Mascot content and the skins left out: see below. |
-| v1.51.0 "Let It Snow" (2026-11-26), v1.51.1 "Bad Touch" (2026-11-30) | partly | 6678b15, d140b00, 0b0e3bb, 7a1d819, 2c1a0b4, fc85bde, 0c0e4b4, cb5c5dd, 4de72d0, 212174b | The fixes and small features are in (v3.17.0), and the Tab5 SCREEN CHECK and Monster C5 (v1.50.0's Tab5 part) after it. The MORE INFO card, SCAN.LOG and three boards are still open: see below. The December look is mascot content. |
+| v1.51.0 "Let It Snow" (2026-11-26), v1.51.1 "Bad Touch" (2026-11-30) | partly | 6678b15, d140b00, 0b0e3bb, 7a1d819, 2c1a0b4, fc85bde, 0c0e4b4, cb5c5dd, 4de72d0, 212174b, af6418f, d676fc7 | The fixes and small features are in (v3.17.0). After it: the MORE INFO card, drawn in MuleSkin's window with no alert skins; the Tab5 SCREEN CHECK and Monster C5; the flasher's ?lab=1 ordering. SCAN.LOG and three boards are still open: see below. The December look is mascot content. |
 
 ## v1.50.0, how it came across
 
@@ -78,6 +78,11 @@ Ported (v3.17.0):
 - The T-Deck's trackball goes to the stop that way on the screen.
 - Tab5 and CrowPanel 7in: always rotation 0, no rotate control.
 
+Already true here: Sonos over Bluetooth said Sonos; the console line was
+600 characters, not 48; the T-Deck's CHARGE MODE already dimmed; the Tab5's
+WiFi scan was already passive; a tracker's OWNER line already shows on both
+of MuleSkin's card layouts; the Freenove S3 2.8in panel already ran at 40 MHz.
+
 Ported after v3.17.0:
 
 - Tab5: the SCREEN CHECK (upstream 0c579d9, 20a74db; here 4de72d0) -- tap the box (a miss runs the
@@ -100,20 +105,45 @@ Ported after v3.17.0:
   C6 sensing came in v1.47-v1.49 and was left out then (that row's notes);
   it would need the Tab5 build to join networks first.
 
-Already true here: Sonos over Bluetooth said Sonos; the console line was
-600 characters, not 48; the T-Deck's CHARGE MODE already dimmed; the Tab5's
-WiFi scan was already passive; a tracker's OWNER line already shows on both
-of MuleSkin's card layouts; the Freenove S3 2.8in panel already ran at 40 MHz.
+- The MORE INFO card (af6418f): a banner in the kind's two colours with the
+  name and a SURE / LIKELY / MAYBE pill, a headline, WHY, the description
+  paged behind MORE, a TIP, and SEEN / PLACES / FIRST / FOLLOWING tiles from
+  the LOG row. It replaces how a detection's INFO page draws, not the panel:
+  it sits in the old panel's purple frame with MuleSkin's own [ BACK ]
+  [ MORE ] [ GOT IT ] buttons, the names in MuleSkin's Orbitron headline face
+  (a new SM size from gen_headline_font.py, not upstream's Bangers SM), and
+  is centred at 480x320 on the Tab5 and the 7in rather than filling them.
+  There are no alert skins here, so it is always the card on its own. The
+  RSSI primer and the compact boards (StickS3, Cardputer) keep the old panel,
+  as upstream's small boards do. On an alert, BACK goes back to the alert
+  card (upstream closes the alert on either); GOT IT closes it.
+- Its lines come from tools/card_text.json through tools/gen_card_text.py,
+  as upstream's do, with MOTION's type row and lines for MuleSkin's own device
+  pages (NEOLOGY, KAPSCH, FCD-1608, the CCTV makers, the LISTENER speakers),
+  FLEET ROUTER dropped (not a page here), and the pages keyed by type as well
+  as title (MOTOROLA is a page under both ALPR and CAMERA). The generator
+  checks the JSON against state.h's enum and every device_info.cpp page.
+- The pill is the LOG row's confidence (MuleSkin's own trackerVerdict(),
+  FMDN, SmartTag and DULT grading feed it unchanged), or the alert's own when
+  the LOG has no row. The card is built by InfoCard::make() and
+  fillHistory() and shown with feed(), so SCAN.LOG can open the same card
+  with its alert's confidence.
+- The reworded explanations where MuleSkin's text was still upstream's old
+  one: UNKNOWN, SKIMMER, AIRTAG, DRONE, TILE, RING, and the DEAUTHER, FLOCK
+  CAMERA, FLOCK HOTSPOT, GENETEC and HIKVISION pages. MuleSkin's own FLOCK
+  and AXON paragraphs stay.
+- Not taken: upstream's paging of the old panel on every non-compact panel,
+  since only the primer draws it there now and it fits.
+
+- The flasher's ?lab=1 ordering (d676fc7): TEST BUILDS first in the list,
+  and &board= picks that board's test build. MuleSkin's picker is a plain
+  list, so the released builds stay below rather than folding away.
 
 Still open (ported later or moved to Never porting, each with its reason):
 
-- The MORE INFO card (SURE / LIKELY / MAYBE with WHY, a TIP, SEEN / PLACES /
-  FIRST / FOLLOWING tiles) and its reworded explanations. MuleSkin's info
-  panel and its own text would need to take it in, not be replaced by it.
 - SCAN.LOG and RESULTS.LOG, the scan screens' redraw.
 - Boards, each build-from-source upstream too: Waveshare ESP32-C5 3.5in
   (ws-c5-35, -gps), the E32R28T, the MeowKit-S3.
-- The flasher's ?lab=1 ordering.
 - The guessed-clock rule (seven power-ons): upstream wants it for the
   December look. MuleSkin has nothing that needs it yet.
 

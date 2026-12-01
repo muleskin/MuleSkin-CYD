@@ -96,6 +96,15 @@ SCREENS = [
     # dots the T-Deck and the Freenove S3s show (SENSE_RICH_SIM).
     ("sensing",       "sensing",    [], {"MULESKINSIM_SENSE": "presence"}),
     ("sensing-240",   "sensing",    ["--size", "240x135"], {"MULESKINSIM_SENSE": "presence"}),
+    # The MORE INFO card (upstream v1.51.0, in MuleSkin's window): the seeded
+    # AirTag's -- the banner and pill, WHY, the TIP and the SEEN / PLACES /
+    # FIRST / STAYS PUT tiles -- on the CYD; a Flock page upright (MD name,
+    # font 2); MOTION's long paragraph paged behind MORE on the watch's
+    # square, with no row and so no tiles; and the card centred on the 7in.
+    ("info",          "log",        ["--info", "6"], {}),
+    ("info-portrait", "log",        ["--info", "1", "--size", "240x320"], {}),
+    ("info-paged",    "log",        ["--info", "20", "--size", "240x240"], {}),
+    ("info-800",      "log",        ["--info", "6", "--size", "800x480"], {}),
 ]
 
 

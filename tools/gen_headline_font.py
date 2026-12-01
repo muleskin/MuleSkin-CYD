@@ -24,6 +24,11 @@ Same glyph set: space, ! - ' 0-9 A-Z.
 XL is new and has no Bangers original: capitals and space only, for the IN A
 MEETING sign (ui_meeting.cpp). Same weight, narrowed by LG's factor so it
 reads as the same face, at XL_PT.
+
+SM is new too: the MORE INFO card's device names and its tile numbers
+(info_card.cpp, upstream SquachWatch v1.51.0's smaller Bangers size). LG's
+squeeze at SM_PT, the capitals from row 0 like XL, and SM_ASCENT is their
+height. It carries ':' '.' '/' as well, for the tiles' 08:12 and 9/13.
 """
 import os, re
 
@@ -37,8 +42,10 @@ WGHT  = 900
 SIZES = {"LG": 26, "MD": 23}          # points; ~3/4 of Bangers' cap height
 XL_PT    = 54
 XL_CHARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+SM_PT    = 17
+SM_CHARS = " !-'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:./"
 CHARS = " !-'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-NAMES = {" ": "SP", "!": "BANG", "-": "HYPH", "'": "APOS"}
+NAMES = {" ": "SP", "!": "BANG", "-": "HYPH", "'": "APOS", ":": "COLON", ".": "DOT", "/": "SLASH"}
 
 # ---- what Bangers measured: its last generated header, kept as a reference ----
 # Not include/bangers_font.h -- that is this script's own output, and measuring
@@ -197,6 +204,30 @@ for c in XL_CHARS:
 lines += ["};", "static const uint8_t XL_GLYPH_COUNT = %d;" % len(XL_CHARS),
           "static const uint8_t XL_ASCENT = %d;" % xl_ascent]
 print("XL: %dpt, squeeze %.3f, cap height %d" % (XL_PT, xl_s, xl_ascent))
+# SM: as XL, smaller, with the tiles' punctuation. Placed from the capitals'
+# top, so a digit or a letter's top is row 0 and SM_ASCENT is the cap height.
+sm = ImageFont.truetype(FONT, SM_PT)
+sm.set_variation_by_axes([WGHT])
+sm_glyphs = {c: render(sm, c, LG_SQUEEZE) for c in SM_CHARS}
+sm_top = min(sm_glyphs[c][3] for c in "HEFILT")
+sm_glyphs = {c: (g[0], g[1], g[2], g[3] - sm_top, g[4], g[5]) for c, g in sm_glyphs.items()}
+sm_ascent = max(sm_glyphs[c][3] + sm_glyphs[c][1] for c in "HEFILT")
+lines += ["", "// size SM: Orbitron %dpt, squeezed to %d%% (LG's), caps rows 0-%d -- the MORE INFO card"
+          % (SM_PT, round(LG_SQUEEZE * 100), sm_ascent)]
+for c in SM_CHARS:
+    g = sm_glyphs[c]
+    if g[5]:
+        lines.append("static const uint8_t g_SM_%s_bits[] = { %s };" % (
+            NAMES.get(c, c), ", ".join("0x%02X" % b for row in g[5] for b in row)))
+lines += ["", "static const Glyph SM_GLYPHS[] = {"]
+for c in SM_CHARS:
+    w, h, xo, yo, adv, rows = sm_glyphs[c]
+    cc = "\\'" if c == "'" else c
+    bits = "g_SM_%s_bits" % NAMES.get(c, c) if rows else "nullptr"
+    lines.append("    { '%s', %d, %d, %d, %d, %d, %s }," % (cc, w, h, xo, yo, adv, bits))
+lines += ["};", "static const uint8_t SM_GLYPH_COUNT = %d;" % len(SM_CHARS),
+          "static const uint8_t SM_ASCENT = %d;" % sm_ascent]
+print("SM: %dpt, squeeze %.3f, cap height %d" % (SM_PT, LG_SQUEEZE, sm_ascent))
 lines += ["", "} // namespace BangersFont", ""]
 
 with open(OUT, "w", newline="\n") as f:
