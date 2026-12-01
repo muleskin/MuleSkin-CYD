@@ -1,6 +1,7 @@
 // MuleSkin-CYD — theme implementation
 #include "theme.h"
 #include "draw_band.h"
+#include "info_card.h"
 #include "fast_sprite.h"
 #include "muleskin_art.h"
 #include "muleskin_art_row.h"
@@ -2121,9 +2122,11 @@ void drawTransitionGlitch(TFT_eSPI& t, uint32_t elapsedMs, uint32_t totalMs) {
 
 static const BangersFont::Glyph* bangersFind(char c, BangersSize size) {
     const BangersFont::Glyph* table = (size == BangersSize::LG) ? BangersFont::LG_GLYPHS
-                                    : (size == BangersSize::XL) ? BangersFont::XL_GLYPHS : BangersFont::MD_GLYPHS;
+                                    : (size == BangersSize::XL) ? BangersFont::XL_GLYPHS
+                                    : (size == BangersSize::SM) ? BangersFont::SM_GLYPHS : BangersFont::MD_GLYPHS;
     uint8_t count = (size == BangersSize::LG) ? BangersFont::LG_GLYPH_COUNT
-                  : (size == BangersSize::XL) ? BangersFont::XL_GLYPH_COUNT : BangersFont::MD_GLYPH_COUNT;
+                  : (size == BangersSize::XL) ? BangersFont::XL_GLYPH_COUNT
+                  : (size == BangersSize::SM) ? BangersFont::SM_GLYPH_COUNT : BangersFont::MD_GLYPH_COUNT;
     for (uint8_t i = 0; i < count; i++) {
         if (table[i].ch == c) return &table[i];
     }
@@ -2449,6 +2452,8 @@ static void infoRects(int screenW, int screenH,
 static uint8_t  s_infoPage = 0, s_infoPages = 1;
 static uint32_t s_infoDrawnAt = 0;
 bool infoPanelHitDismiss(int x, int y, int screenW, int screenH) {
+    // The MORE INFO card (info_card.h) takes the tap while it is the one up.
+    if (!s_compact && InfoCard::fresh(millis())) return InfoCard::tapCloses(x, y);
     if (s_compact) {
         const int bw = screenW - 28, bh = 18, bx = 14, by = screenH - 4 - 4 - bh;
         if (!(x >= bx && x <= bx + bw && y >= by && y <= by + bh)) return false;
@@ -2469,6 +2474,10 @@ bool infoPanelHitDismiss(int x, int y, int screenW, int screenH) {
 
 void drawInfoPanel(TFT_eSPI& t, int w, int h, uint32_t now,
                    const char* typeName, const char* text) {
+    // A detection's MORE INFO: the card its caller fed this frame (upstream
+    // SquachWatch v1.51.0). The primer (no typeName) and the compact boards
+    // keep the panel below.
+    if (!s_compact && typeName && InfoCard::fresh(now)) { InfoCard::draw(t, w, h, now); return; }
     if (s_compact) {
         if (now - s_infoDrawnAt > 400) s_infoPage = 0;
         s_infoDrawnAt = now;

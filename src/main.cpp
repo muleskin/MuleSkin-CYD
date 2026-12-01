@@ -385,6 +385,7 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for the s
 #include "ui_hunt.h"
 #include "ui_colorcheck.h"
 #include "detection_info.h"
+#include "info_card.h"
 #include "ui_diary.h"
 #include "ui_outfit.h"
 #include "ui_outfit_unlock.h"
@@ -1676,6 +1677,27 @@ static DetectionType s_confirmType = DetectionType::UNKNOWN;
 // primer first if it's never been shown (see Settings::infoPrimerShown()),
 // then s_confirmType's own explanation either way.
 static bool          s_infoPending       = false;
+
+// The MORE INFO card (info_card.h, upstream SquachWatch v1.51.0) for one
+// device: its lines and colours, the paragraph the page shows, and what this
+// board's LOG has of it (the row with this address and type). Fed every frame
+// the page is up; Theme::drawInfoPanel() draws it while it is fresh. `conf`
+// is the pill when the LOG has no row -- an alert's own confidence, which is
+// what a SCAN device will hand it; the row's wins when there is one.
+static void feedInfoCard(DetectionType type, const char* vendor, const char* name,
+                         const uint8_t* mac, Confidence conf, const char* body, uint32_t now) {
+    InfoCard::Card c = InfoCard::make(type, vendor, name, body, conf);
+    for (uint8_t i = 0; mac && i < engine.logCount(); i++) {
+        const Detection* d = engine.logAt(i);
+        if (!d || memcmp(d->mac, mac, 6) != 0 || d->type != type) continue;
+        char stamp[16];
+        if (d->restored) Clock::formatEpochStamp(d->firstSeen, stamp, sizeof stamp);
+        else             Clock::formatStamp(d->firstSeen, stamp, sizeof stamp);
+        InfoCard::fillHistory(c, *d, stamp);
+        break;
+    }
+    InfoCard::feed(c, now);
+}
 
 // The key cursor below: the boards with no touch panel, and the T-Deck Plus,
 // whose trackball (SQW_TRACKBALL, platformio.ini) drives the same cursor
@@ -5818,6 +5840,9 @@ void loop() {
             // confidence in general, not any one detection type.
             const char* alertInfoTypeName = s_infoShowingPrimer ? nullptr
                                           : DetectionInfo::titleFor(s_confirmType, s_confirmVendor, privName(s_confirmName));
+            if (s_infoPending && !s_infoShowingPrimer)
+                feedInfoCard(s_confirmType, s_confirmVendor, privName(s_confirmName), s_alertMac,
+                             lastAlertConf, alertInfoText, now);
 #if defined(CYD35)
             if (frameBufferOk) {
                 // Same two-pass half-height `frame` trick CLEAR/BOOT
@@ -5886,8 +5911,13 @@ void loop() {
                         // which read as an extra, redundant tap-to-
                         // dismiss step once you'd already read the
                         // explanation.
+                        //
+                        // The MORE INFO card's BACK is the exception: it
+                        // goes back to the alert card, with its timer
+                        // started again so it does not close at once.
                         s_infoPending = false;
-                        leaveAlert();
+                        if (InfoCard::fresh(now) && InfoCard::closedByBack()) alertStart = now;
+                        else leaveAlert();
                     }
                 }
                 break;
@@ -6121,6 +6151,9 @@ void loop() {
             // confidence in general, not any one detection type.
             const char* infoTypeName = s_infoShowingPrimer ? nullptr
                                      : DetectionInfo::titleFor(s_confirmType, s_confirmVendor, privName(s_confirmName));
+            if (s_infoPending && !s_infoShowingPrimer)
+                feedInfoCard(s_confirmType, s_confirmVendor, privName(s_confirmName), s_confirmMac,
+                             Confidence::MED_CONF, infoText, now);
             // Nothing on LOG moves by the call -- the note about
             // drawActiveBackground in ui_log.cpp is a comment, not a call.
             drawTwoBand([&](TFT_eSPI& t, bool) {

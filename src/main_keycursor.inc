@@ -560,6 +560,13 @@ static uint8_t stickStopsBuild(StickPt* out, uint8_t cap) {
     s_stickRectOn = false;
     auto add = [&](int x, int y, uint8_t kind = 0) { if (n < cap) out[n++] = { (int16_t)x, (int16_t)y, kind }; };
     if (s_infoPending && (state == AppState::LOG || state == AppState::ALERT)) {
+        // The MORE INFO card's own buttons when it is the one up; the old
+        // panel's single MORE / GOT IT otherwise (the primer, the compact boards).
+        int bx, by;
+        if (InfoCard::fresh(millis())) {
+            for (uint8_t i = 0; i < 3; i++) if (InfoCard::buttonCenter(i, bx, by)) add(bx, by);
+            if (n) return n;
+        }
         add(w / 2, h - 17);             // MORE / GOT IT
         return n;
     }
@@ -814,7 +821,11 @@ static bool stickBackPoint(StickPt& at) {
     const int w = tft.width(), h = tft.height();
     auto put = [&](int x, int y) { at = { (int16_t)x, (int16_t)y, 0 }; return true; };
 #define sweep(fn) stickSweep(fn, at)
-    if (s_infoPending && (state == AppState::LOG || state == AppState::ALERT)) return put(w / 2, h - 17);   // GOT IT
+    if (s_infoPending && (state == AppState::LOG || state == AppState::ALERT)) {
+        int bx, by;
+        if (InfoCard::fresh(millis()) && InfoCard::buttonCenter(0, bx, by)) return put(bx, by);   // the card's BACK
+        return put(w / 2, h - 17);   // GOT IT
+    }
     switch (state) {
         case AppState::CLEAR:
 #if defined(SQW_SMALL)

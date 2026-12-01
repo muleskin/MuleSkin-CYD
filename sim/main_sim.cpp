@@ -25,6 +25,7 @@
 #include "muleskin.h"
 #include "detection.h"
 #include "detection_info.h"
+#include "info_card.h"
 #include "ui_clear.h"
 #include "ui_log.h"
 #include "ui_alert.h"
@@ -475,6 +476,14 @@ int main(int argc, char** argv) {
     DetectionEngine engine;
     engine.init();
     if (!noSeed) seedDetections(engine);
+    // --info N: the seeded row of that type, when there is one -- its vendor
+    // and name pick the device page, and its history fills the card's tiles,
+    // as main.cpp's feedInfoCard() does from the LOG.
+    const Detection* infoRow = nullptr;
+    for (uint16_t i = 0; infoType >= 0 && i < engine.logCount(); i++) {
+        const Detection* c = engine.logAt(i);
+        if (c && (int)c->type == infoType) { infoRow = c; break; }
+    }
 
     if (onboard) MuleSkin::trigger(MuleSkin::Event::BOOTED);
     // Runs every pose he has back to back, which is the only way to see
@@ -514,9 +523,23 @@ int main(int argc, char** argv) {
         else if (screen == "log") {
             const bool info = (infoType >= 0);
             const DetectionType it = info ? (DetectionType)infoType : DetectionType::UNKNOWN;
+            const char* ven = infoRow ? infoRow->vendor : nullptr;
+            const char* nm  = infoRow ? infoRow->name : nullptr;
+            const char* body = info ? DetectionInfo::explainFor(it, ven, nm, engine) : "";
+            // The MORE INFO card, fed as main.cpp feeds it (MULESKINSIM_INFO_OLD=1
+            // for the old panel, which the primer and the compact boards keep).
+            if (info && !getenv("MULESKINSIM_INFO_OLD")) {
+                InfoCard::Card c = InfoCard::make(it, ven, nm, body, Confidence::MED_CONF);
+                if (infoRow) {
+                    char st[16];
+                    if (infoRow->restored) Clock::formatEpochStamp(infoRow->firstSeen, st, sizeof st);
+                    else                   Clock::formatStamp(infoRow->firstSeen, st, sizeof st);
+                    InfoCard::fillHistory(c, *infoRow, st);
+                }
+                InfoCard::feed(c, t);
+            }
             uiLogTick(frame, t, engine, 0, false, "", info,
-                      info ? detectionTypeName(it) : nullptr,
-                      info ? DetectionInfo::explainLive(it, engine) : "",
+                      info ? DetectionInfo::titleFor(it, ven, nm) : nullptr, body,
                       false, false, false);   // no confirm panel in the sim: nothing watched, nothing hunted
         }
         else if (screen == "alert")    uiAlertTick(frame, t, engine, false, nullptr, "");

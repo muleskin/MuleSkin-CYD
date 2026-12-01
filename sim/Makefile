@@ -93,6 +93,8 @@ UI_SRCS  := $(SRC)/theme.cpp \
             $(SRC)/ui_today.cpp \
             $(SRC)/push_queue.cpp \
             $(SRC)/detection_info.cpp \
+            $(SRC)/info_card.cpp \
+            $(SRC)/info_card_logic.cpp \
             $(SRC)/device_info.cpp \
             $(SRC)/idle_events.cpp \
             $(SRC)/ui_clear.cpp \
