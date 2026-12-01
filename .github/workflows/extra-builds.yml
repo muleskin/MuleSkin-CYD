@@ -36,6 +36,7 @@ jobs:
           - { env: twatch-s3-loratx,       pf: esp32 }
           - { env: freenove-s3-gps,        pf: esp32 }
           - { env: freenove-s3-35-gps,     pf: esp32 }
+          - { env: meowkit,                pf: esp32 }
           - { env: sticks3-dev,            pf: esp32 }
           - { env: cardputer-adv-dev,      pf: esp32 }
           - { env: crowpanel7-native,      pf: esp32 }

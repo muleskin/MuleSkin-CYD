@@ -164,6 +164,12 @@ void boardBatteryLine(char* out, size_t n) {
 }
 #endif
 
+#if defined(MEOWKIT)
+// The MeowKit's battery, from its AXP173 (meowkit_board.cpp): "81% 4.12V",
+// "+" while it charges, "USB" or "NONE" with no cell.
+void boardBatteryLine(char* out, size_t n) { MeowKit::batteryLine(out, n); }
+#endif
+
 #if defined(WS_C5_35)
 // The Waveshare C5 3.5"'s battery: the AXP2101 (the watch's power chip) on the
 // board's one I2C bus, SDA 27 / SCL 26, with the touch chip and the CH32

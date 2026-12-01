@@ -9,6 +9,9 @@
 #if defined(SENSE_CYD_APP)
 #include "sense_cyd.h"   // SENSE <cmd>
 #endif
+#if defined(MEOWKIT)
+#include "meowkit_board.h"   // MEOW: the board's expander and power chip, read back
+#endif
 #if defined(ARDUINO_ARCH_ESP32) && !defined(SQW_NO_RADIO)
 #include <esp_phy_init.h> // RADIO FULLCAL (not on the Tab5: the P4 has no radio of its own)
 #endif
@@ -714,6 +717,10 @@ void pollSerial() {
         // PUSH AT NIGHT's own hours.
         if (strcasecmp(line, "WHO") == 0) { g_consoleWho = true; continue; }
         if (strcasecmp(line, "RING") == 0) { g_consoleRing = true; continue; }
+#if defined(MEOWKIT)
+        // MEOW: the MeowKit's expander and power chip, read back (bring-up).
+        if (strcasecmp(line, "MEOW") == 0) { MeowKit::report(); continue; }
+#endif
 #if defined(SQW_TRACKBALL)
         if (strcasecmp(line, "TBALL") == 0) {
             g_ballTrace = !g_ballTrace;

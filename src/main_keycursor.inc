@@ -20,6 +20,8 @@
 //              the button whose label starts with them (see the hotkeys).
 //   T-Deck:    the ball rolls the cursor, a press of it presses there;
 //              Backspace off a text screen is BACK.
+//   MeowKit:   the joystick moves the cursor, A presses there; B is BACK,
+//              B held is HOME.
 // A stop is wherever the screen's own hit test answers, found by sweeping
 // it, so the cursor lands on what the screen really draws. BACK is a tap on
 // the screen's own way back (stickBackPoint), never a guessed spot. A screen
@@ -198,6 +200,116 @@ static SmallKeys smallKeysRead() {
     }
     enterWas = s_cardEnter;
     k.press = s_cardEnter && !enterShowOnly;
+    return k;
+}
+#elif defined(SQW_TRACKBALL) && defined(MEOWKIT)
+// The MeowKit's joystick and its A and B buttons, standing in for the
+// T-Deck's trackball: the same cursor beside the touch panel, through the
+// same functions (SQW_TRACKBALL is set for it in platformio.ini). Every line
+// is a plain switch to ground with a pull-up -- up GPIO12, down 18, left 17,
+// right 8, A 6, B 4 (the maker's pin map) -- so they are read as levels, not
+// counted as edges. (Upstream SquachWatch v1.51.1.)
+//
+//   up / left     the stop that way (SmallKeys::dir), as the T-Deck's ball
+//                 goes; down / right the same. Held, it repeats after
+//                 JOY_REPEAT_FIRST_MS, every JOY_REPEAT_MS.
+//   A             presses at the cursor for as long as it is held, so a long
+//                 press is still one. With the cursor hidden it only shows it.
+//   B             BACK; held JOY_HOME_MS, HOME.
+// Console: TBALL prints each key as it goes and every line's level.
+static const int JOY_PINS[4] = { MeowKit::PIN_JOY_UP, MeowKit::PIN_JOY_DOWN, MeowKit::PIN_JOY_LEFT, MeowKit::PIN_JOY_RIGHT };
+static const uint32_t JOY_REPEAT_FIRST_MS = 400, JOY_REPEAT_MS = 140, JOY_HOME_MS = 700, JOY_DEBOUNCE_MS = 20;
+volatile uint8_t g_ballEdgesPerStep = 1;   // TBALL n on the console: no edges here, kept for the console's sake
+volatile bool    g_ballTrace = false;      // TBALL: print each key as it goes
+static bool     s_tbOk = false;
+static bool     s_tdeckBackKey = false;    // a BACK waiting (the T-Deck's keyboard sets it; nothing here does)
+static uint8_t  s_joyDir = 0;              // the way held, debounced: 0 none, else SmallKeys::dir
+static uint32_t s_joyNextAt = 0;
+static bool     s_aRaw = false, s_aDown = false, s_aShowOnly = false;
+static uint32_t s_aAt = 0;
+static bool     s_bDown = false, s_bHome = false;
+static uint32_t s_bAt = 0;
+static bool stickCursorShown(uint32_t now);
+static bool stickListBusy();
+static void tdeckBallBegin() {
+    for (int i = 0; i < 4; i++) pinMode(JOY_PINS[i], INPUT_PULLUP);
+    pinMode(MeowKit::PIN_BTN_A, INPUT_PULLUP);
+    pinMode(MeowKit::PIN_BTN_B, INPUT_PULLUP);
+    s_tbOk = true;
+    Serial.printf("[keys] joystick on GPIO %d/%d/%d/%d (up/down/left/right), A GPIO %d, B GPIO %d\n",
+                  JOY_PINS[0], JOY_PINS[1], JOY_PINS[2], JOY_PINS[3], MeowKit::PIN_BTN_A, MeowKit::PIN_BTN_B);
+}
+// TBALL on the console: each line's level now (0 is pressed).
+void tdeckBallStatus() {
+    Serial.printf("[keys] %s; up %d down %d left %d right %d A %d B %d\n", s_tbOk ? "on" : "NOT STARTED",
+                  digitalRead(JOY_PINS[0]), digitalRead(JOY_PINS[1]), digitalRead(JOY_PINS[2]), digitalRead(JOY_PINS[3]),
+                  digitalRead(MeowKit::PIN_BTN_A), digitalRead(MeowKit::PIN_BTN_B));
+}
+// The way the stick is pushed, as SmallKeys::dir: 1 up, 2 down, 3 left,
+// 4 right, 0 for none (or two at once, which is no way at all).
+static uint8_t joyWayNow() {
+    uint8_t way = 0;
+    for (int i = 0; i < 4; i++) {
+        if (digitalRead(JOY_PINS[i]) != LOW) continue;
+        if (way) return 0;
+        way = (uint8_t)(i + 1);
+    }
+    return way;
+}
+// Anything for stickPoll to do: a key down, or a BACK not yet taken.
+static bool tdeckBallPending() {
+#if SQW_DEVTOOLS
+    if (g_devKey || s_devPressUntil) return true;   // KEY NEXT / PRESS from the console
+#endif
+    if (!s_tbOk) return s_tdeckBackKey;
+    return s_tdeckBackKey || s_joyDir || s_aDown || s_aRaw || s_bDown || joyWayNow() != 0 ||
+           digitalRead(MeowKit::PIN_BTN_A) == LOW || digitalRead(MeowKit::PIN_BTN_B) == LOW;
+}
+// A finger on the glass: whatever the stick was doing is dropped.
+static void tdeckBallForget() {
+    s_joyDir = 0;
+}
+static SmallKeys smallKeysRead() {
+    SmallKeys k = {};
+    if (s_tdeckBackKey) { s_tdeckBackKey = false; k.back = true; }
+    if (!s_tbOk) return k;
+    const uint32_t now = millis();
+    // The stick: a step on the way in, then the repeat while it is held.
+    const uint8_t way = joyWayNow();
+    if (way == 0) s_joyDir = 0;
+    else if (way != s_joyDir) {
+        s_joyDir = way;
+        s_joyNextAt = now + JOY_REPEAT_FIRST_MS;
+        k.dir = way;
+    } else if ((int32_t)(now - s_joyNextAt) >= 0 && !stickListBusy()) {
+        s_joyNextAt = now + JOY_REPEAT_MS;
+        k.dir = way;
+    }
+    if (k.dir) {
+        k.next = k.dir == 2 || k.dir == 4;
+        k.prev = !k.next;
+        if (g_ballTrace) Serial.printf("[keys] %s\n", k.dir == 1 ? "up" : k.dir == 2 ? "down" : k.dir == 3 ? "left" : "right");
+    }
+    // A: the press, debounced.
+    const bool a = digitalRead(MeowKit::PIN_BTN_A) == LOW;
+    if (a != s_aRaw) { s_aRaw = a; s_aAt = now; }
+    else if (a != s_aDown && now - s_aAt >= JOY_DEBOUNCE_MS) {
+        s_aDown = a;
+        if (a) {
+            s_aShowOnly = !stickCursorShown(now);
+            if (s_aShowOnly) k.select = true;   // with the cursor hidden: only shows it
+            if (g_ballTrace) Serial.printf("[keys] A%s\n", s_aShowOnly ? " (shows the cursor)" : "");
+        }
+    }
+    k.press = s_aDown && !s_aShowOnly;
+    // B: BACK on a short press, HOME once held.
+    const bool b = digitalRead(MeowKit::PIN_BTN_B) == LOW;
+    if (b && !s_bDown) { s_bDown = true; s_bAt = now; s_bHome = false; }
+    else if (b && !s_bHome && now - s_bAt >= JOY_HOME_MS) { s_bHome = true; k.home = true; if (g_ballTrace) Serial.println("[keys] B held: home"); }
+    else if (!b && s_bDown) {
+        s_bDown = false;
+        if (!s_bHome && now - s_bAt >= JOY_DEBOUNCE_MS) { k.back = true; if (g_ballTrace) Serial.println("[keys] B: back"); }
+    }
     return k;
 }
 #elif defined(SQW_TRACKBALL)

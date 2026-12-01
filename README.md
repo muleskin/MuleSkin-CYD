@@ -666,6 +666,11 @@ Run on a board upstream, never here, so not on the flasher:
   `cyd-ili9341` board with its LiPo read on GPIO34, for the BATTERY row and
   TERMINAL MODE. The flasher's ILI9341 build runs it without the battery.
   See docs/E32R28T.md.
+- `meowkit` -- the retail MeowKit-S3: an ESP32-S3 handheld, 320x240 touch
+  screen, a joystick and A/B that drive the T-Deck's cursor, the power
+  button for POCKET MODE, the AXP173's battery, SDMMC card. Its first boot
+  clears the maker's firmware's settings (WiFi password included) once.
+  See docs/MEOWKIT.md.
 
 ### TERMINAL MODE, brought over from upstream SquachWatch (v1.43-v1.49)
 

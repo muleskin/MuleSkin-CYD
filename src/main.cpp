@@ -57,6 +57,9 @@
 #if defined(WAVESHARE_C5)
 #include "waveshare_c5_board.h"   // the CH32 helper (reset, backlight) and the CST3530
 #endif
+#if defined(MEOWKIT)
+#include "meowkit_board.h"        // the AXP173 rails, the PCA9557 (panel reset/CS), the backlight
+#endif
 #if defined(WS_C5_35)
 #include "ws_c5_touch.h"          // the 3.5"'s FT6336, on the helper's I2C bus
 #endif
@@ -522,6 +525,8 @@ static bool s_senseNoBleBoot = false;   // this boot skipped Bluetooth for the s
 #define BL_PIN_S3   38   // the StickS3's and the Cardputer ADV's
 #elif defined(FREENOVE_S3_35)
 #define BL_PIN_S3   41   // the Freenove 3.5"'s, through a BSS138 (HIGH is on)
+#elif defined(MEOWKIT)
+#define BL_PIN_S3   42   // the MeowKit's, ACTIVE LOW: LEDC drives it inverted (MeowKit::backlightAttach)
 #elif defined(TDECK_PLUS)
 #define BL_PIN_S3   42   // the T-Deck's 16-step driver chip: HIGH is full, pulses step it (tdeckBacklight)
 #else
@@ -573,6 +578,10 @@ constexpr bool PANEL_NEEDS_INVERSION = true;
 #elif defined(FREENOVE_S3)
 // Freenove's own setup for the S3 2.8" (FNK0104AB) turns inversion on, and
 // confirmed on an FNK0104B 2026-09-25: colours right with INVERT untouched.
+constexpr bool PANEL_NEEDS_INVERSION = true;
+#elif defined(MEOWKIT)
+// The maker's own setup for the MeowKit's IPS ST7789 turns inversion on;
+// colours right upstream on a retail unit (v1.51.1).
 constexpr bool PANEL_NEEDS_INVERSION = true;
 #elif defined(CYD32C)
 // The same IPS ST7789 as the Freenove 3.2". UNCONFIRMED until looked at;
@@ -841,6 +850,12 @@ static uint16_t CAP_NY_MIN = TAB5_CAP_NY_MIN, CAP_NY_MAX = TAB5_CAP_NY_MAX;
 // The ST77922's own touch reports panel pixels: a pass-through.
 static uint16_t CAP_NX_MIN = St77922Touch::NX_MIN, CAP_NX_MAX = St77922Touch::NX_MAX;
 static uint16_t CAP_NY_MIN = St77922Touch::NY_MIN, CAP_NY_MAX = St77922Touch::NY_MAX;
+#elif defined(MEOWKIT)
+// The FT6336 reports the panel's own 240x320 pixels in its native portrait
+// frame, the frame the panel's rotation 0 draws in: a pass-through, and the
+// rotation step turns it with the screen (upstream v1.51.1).
+static uint16_t CAP_NX_MIN = 0, CAP_NX_MAX = TFT_WIDTH - 1;
+static uint16_t CAP_NY_MIN = 0, CAP_NY_MAX = TFT_HEIGHT - 1;
 #elif defined(WS_C5_35)
 // The FT6336 reports the panel's own 320x480 pixels (WsTouch::read() drops
 // anything outside them): a pass-through. Upstream found the 2.8" ranges
@@ -1259,8 +1274,9 @@ static bool s_screenDimmed = false;
 #define SQW_BOOT_BTN 0
 #endif
 // POCKET MODE: the boards with a button for it. The T-Deck uses its
-// trackball, held 2 s (tdeckPocketBall). (Upstream SquachWatch v1.49.)
-#if defined(TWATCH_S3) || SQW_BOOT_BTN || defined(TDECK_PLUS)
+// trackball, held 2 s (tdeckPocketBall). (Upstream SquachWatch v1.49.) The
+// MeowKit its power button's short press (upstream v1.51.1).
+#if defined(TWATCH_S3) || SQW_BOOT_BTN || defined(TDECK_PLUS) || defined(MEOWKIT)
 #define SQW_POCKET 1
 #else
 #define SQW_POCKET 0
@@ -1294,6 +1310,8 @@ static const uint32_t POCKET_NOTE_MS = 4000;
 static const char* const POCKET_HOW = "Press the crown to wake";
 #elif defined(TDECK_PLUS)
 static const char* const POCKET_HOW = "Press the trackball to wake";
+#elif defined(MEOWKIT)
+static const char* const POCKET_HOW = "Press the power button to wake";
 #else
 static const char* const POCKET_HOW = "Press BOOT again to wake";
 #endif
@@ -1410,7 +1428,7 @@ static void applyBrightness() {
     // select. Three shots in the foot from what looks like dead code.
     ledcWrite(TFT_BL, duty);
 #else
-#if SQW_BOOT_BTN
+#if SQW_BOOT_BTN || defined(MEOWKIT)
     if (s_crownDark && s_screenDimmed) duty = 0;   // the button turns it OFF, whatever DIM LEVEL says
 #endif
     ledcWrite(BL_CH_ORIG, duty);
@@ -1748,7 +1766,7 @@ static bool    s_confirmArmed = false;
 // The compiled-in ranges are a 2.8" board's. Anywhere else -- the digitisers
 // on the display's own bus -- they put taps nowhere near the finger, so a
 // board with nothing better has no SKIP to offer.
-#if defined(TOUCH_SHARES_DISPLAY_BUS) || defined(CYD35R) || defined(SQW_S3)
+#if (defined(TOUCH_SHARES_DISPLAY_BUS) || defined(CYD35R) || defined(SQW_S3)) && !defined(MEOWKIT)   // the MeowKit's touch is the panel's pixels
 static const bool DEFAULT_TOUCH_USABLE = false;
 #else
 static const bool DEFAULT_TOUCH_USABLE = true;
@@ -3316,7 +3334,7 @@ static void panelShow()   {}
 // "NONE" / "NO GAUGE" / "?" with no cell to read. The voltage-divider boards
 // cannot tell a cable from a full cell, so they never say CHG. (Upstream
 // v1.43 reads the chips directly; MuleSkin already had these lines.)
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35) || defined(E32R28T)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35) || defined(E32R28T) || defined(MEOWKIT)
 static bool terminalBatteryState(uint8_t& pct, bool& charging) {
     char b[24];
 #if defined(TWATCH_S3)
@@ -3436,6 +3454,11 @@ void setup() {
     // Before anything opens NVS -- crashReportInit() does: settings left in
     // the old 20 KB store by a USB install onto the new table move across.
     const int nvsMoved = NvsMove::run();
+#if defined(MEOWKIT)
+    // Right after the move, before anything else opens NVS: the maker's
+    // firmware's settings out, once (meowkit_board.h).
+    MeowKit::firstInstallClean();
+#endif
     Theme::setFrameSprite(&frame);   // see Theme::drawArtwork()
     // Before anything else can allocate: the breadcrumb has to be read out
     // while it is still the previous life's, not this one's.
@@ -3462,16 +3485,25 @@ void setup() {
     printBootBanner();
     if (nvsMoved > 0)  Serial.printf("[nvs] moved %d settings into the new, larger store\n", nvsMoved);
     if (nvsMoved < 0)  Serial.println("[nvs] could not move the old settings store; will try again next boot");
+#if defined(MEOWKIT)
+    MeowKit::firstInstallReport();
+#endif
 #if defined(TWATCH_S3)
     twatchPowerUp();
 #endif
-#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35) || defined(E32R28T)
+#if defined(FREENOVE_S3) || defined(FREENOVE_S3_35) || defined(MARAUDER_V8) || defined(TDECK_PLUS) || defined(TWATCH_S3) || defined(WS_C5_35) || defined(E32R28T) || defined(MEOWKIT)
     // Read lazily, at TERMINAL MODE's first frame: the gauge and the power
     // chip are up by then.
     uiClearSetBatterySource(terminalBatteryState);
 #endif
 #if defined(TDECK_PLUS)
     tdeckPowerUp();
+#endif
+#if defined(MEOWKIT)
+    // The rails, then the expander that holds the panel's reset and chip
+    // select: nothing on the SPI bus answers until this has run.
+    if (!MeowKit::begin()) Serial.println("[meowkit] board bring-up FAILED: expect no picture");
+    MeowKit::scanBus();
 #endif
 #if defined(STICKS3)
     sticksPowerUp();
@@ -3555,6 +3587,13 @@ void setup() {
 #endif
 
     tft.init();
+#if defined(MEOWKIT)
+    // The bus is up now: select the panel and set it up again, so a clean
+    // init is the first thing it hears. Selected before the bus was up, the
+    // panel took a stray clock edge and stayed lit but black (upstream).
+    MeowKit::panelSelect();
+    tft.init();
+#endif
 
 #if defined(CROWPANEL7_PANELTEST)
     // Bring-up only: prove the panel before anything else can be blamed for
@@ -3666,6 +3705,10 @@ void setup() {
 #elif defined(SQW_S3)
     // One backlight, GPIO45, on the first channel. The CYD pins below are
     // flash/PSRAM lines and the power chip's interrupt on an S3.
+#if defined(MEOWKIT)
+    // Active low: the same channel, with the pin's output inverted.
+    MeowKit::backlightAttach(BL_CH_ORIG);
+#else
 #if defined(STICKS3)
     // 256 Hz, as M5's own library runs it: at 5 kHz the StickS3 whined.
     ledcSetup(BL_CH_ORIG, 256, 8);
@@ -3673,6 +3716,7 @@ void setup() {
     ledcSetup(BL_CH_ORIG, 5000, 8);
 #endif
     ledcAttachPin(BL_PIN_S3, BL_CH_ORIG);
+#endif
 #elif defined(WAVESHARE_C5)
     // No LEDC: the backlight is the CH32 helper's PWM (WsC5::setBacklight).
 #if defined(WS_C5_35)
@@ -3963,6 +4007,18 @@ void setup() {
     Serial.println(usingCapTouch ? "Freenove S3 -- FT6336 capacitive touch answered."
                                  : "Freenove S3 -- FT6336 did not answer; no touch (FNK0104A?).");
     { char b[16]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s (raw GPIO9 %u mV)\n", b, (unsigned)analogReadMilliVolts(9)); }
+#elif defined(MEOWKIT)
+    // The MeowKit's FT6336, on the shared I2C bus (SDA 1 / SCL 2, 100 kHz,
+    // already up from MeowKit::begin()) at 0x38. Its reset is the expander's
+    // IO6, released by MeowKit::begin(), so CapTouch gets no reset pin.
+    CapTouch::begin(MeowKit::PIN_SDA, MeowKit::PIN_SCL, -1, 0x38);
+    usingCapTouch = CapTouch::probe();
+    Serial.println(usingCapTouch ? "MeowKit -- FT6336 capacitive touch answered."
+                                 : "MeowKit -- FT6336 did not answer; no touch.");
+    { char b[20]; boardBatteryLine(b, sizeof b); Serial.printf("[batt] %s (AXP173)\n", b); }
+#if defined(SQW_TRACKBALL)
+    tdeckBallBegin();                     // the joystick and A/B: a cursor beside the touch panel
+#endif
 #elif defined(WS_C5_35)
     // The FT6336, on the helper chip's I2C bus (SDA 27 / SCL 26, 0x38), its
     // reset already pulsed by WsC5::begin(). Panel pixels in the native
@@ -4084,15 +4140,16 @@ void setup() {
     // injected against the compiled-in ranges -- a calibration screen would
     // just sit there waiting for a finger.
     initTouchFit();
-#if defined(ESP32) && !defined(CROWPANEL7) && !defined(FREENOVE_S3_35) && !defined(SQW_SMALL) && !defined(TAB5)   // nothing to calibrate with no touch
+#if defined(ESP32) && !defined(CROWPANEL7) && !defined(FREENOVE_S3_35) && !defined(SQW_SMALL) && !defined(TAB5) && !defined(MEOWKIT)   // nothing to calibrate with no touch
     if (s_calSource != CalSource::SAVED) {
         Serial.println("Touch: no five-target calibration yet -- running it now.");
         runTouchCalibration();
     }
 #endif
-#if defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(TAB5)
+#if defined(CROWPANEL7) || defined(FREENOVE_S3_35) || defined(TAB5) || defined(MEOWKIT)
     // Never on first boot here. The GT911 (and the ST77922's own touch, and
-    // the Tab5's ST7123 through M5GFX) reports panel pixels, so the
+    // the Tab5's ST7123 through M5GFX, and the MeowKit's FT6336, whose
+    // hand-aimed check tap kept failing upstream) reports panel pixels, so the
     // compiled-in fit is already the identity and there is nothing to
     // calibrate -- making someone tap five targets would only replace an
     // exact mapping with a hand-aimed one. SETTINGS can still run it.
@@ -4582,6 +4639,11 @@ void loop() {
 #endif
 #if defined(TDECK_PLUS)
     tdeckKeysTick(millis());
+#endif
+#if defined(MEOWKIT)
+    // The power button: a short press is POCKET MODE (the AXP173 turns the
+    // board off by itself on a long one).
+    if (MeowKit::powerButtonPressed(millis())) pocketPress(millis());
 #endif
     if (g_consoleCharge) { g_consoleCharge = false; if (s_chargeMode) exitChargeMode(); else s_chargeWanted = true; }
     if (s_chargeWanted && !s_chargeMode) { s_chargeWanted = false; enterChargeMode(); }
@@ -7470,6 +7532,8 @@ void loop() {
             info.boardName = "freenove-s3-35 BETA";
 #elif defined(TDECK_PLUS)
             info.boardName = "tdeck-plus BETA";
+#elif defined(MEOWKIT)
+            info.boardName = "meowkit LAB";
 #elif defined(STICKS3)
             info.boardName = "StickS3 BETA";
 #elif defined(CARDPUTER_ADV)
