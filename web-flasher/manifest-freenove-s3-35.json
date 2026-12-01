@@ -1,8 +1,8 @@
 {
   "name": "MuleSkin-CYD (Freenove ESP32-S3 3.5\" BETA)",
-  "version": "3.18.0",
-  "release_name": "Screen Check",
-  "whats_new": ["MORE INFO card: SURE / LIKELY / MAYBE", "Tab5 SCREEN CHECK and Monster C5", "New boards: ws-c5-35, E32R28T, MeowKit", "Flasher ?lab=1 lists test builds first"],
+  "version": "3.18.1",
+  "release_name": "Steady Hand",
+  "whats_new": ["Build and test fixes; no device changes"],
   "new_install_prompt_erase": true,
   "builds": [
     {
