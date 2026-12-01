@@ -134,7 +134,7 @@ struct Detection {
     // seconds (wrapping every eight and a half minutes, which is far longer
     // than a row stays fresh). The LOG's closer/further arrow reads these:
     // comparing against the last ADVERT would only show the wobble a still
-    // device makes, which is why the raw scan's arrow samples too.
+    // device makes.
     int8_t         prevRssi;
     uint8_t        prevAt;
     // Who made it, when the match knew: a pointer into the signature
@@ -221,9 +221,9 @@ enum class AppState : uint8_t {
     // 7 was RAWSCAN, the manual BLE/WiFi scanner; removed, number kept free.
     WATCH_ALERT = 8,  // a watched target (see DetectionEngine::watchBle/watchWifi) came back in range
     DIAGNOSTICS = 9,  // on-device diagnostics screen, reached via Settings
-    HUNT        = 10, // live signal-strength gauge for the watched target,
-                       // reached via raw-scan's long-press confirm panel
-                       // (the "HUNT" choice alongside WATCH/CANCEL)
+    HUNT        = 10, // live signal-strength gauge for one target, reached
+                       // from an alert card's HUNT, or the HUNT choice on
+                       // the LOG's long-press panel (beside WATCH and IGNORE)
     COLOR_CHECK = 11, // first-boot RED/GREEN/BLUE display sanity check,
                        // also reachable later via Settings' "CHECK COLORS" row
     DETECTION_FILTER = 12, // per-type detection on/off, reached via
